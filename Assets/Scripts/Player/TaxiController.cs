@@ -23,6 +23,11 @@ namespace TaxiRush2D
         private Rigidbody2D rb;
         private float currentNitro;
 
+        // Cached player input
+        private float moveInput;
+        private float steerInput;
+        private bool nitroInput;
+
         public float NitroNormalized => maxNitro > 0f ? currentNitro / maxNitro : 0f;
         public event Action<float> OnNitroChanged;
 
@@ -38,10 +43,20 @@ namespace TaxiRush2D
             OnNitroChanged?.Invoke(NitroNormalized);
         }
 
+        private void Update()
+        {
+            moveInput = Input.GetAxisRaw("Vertical");
+            steerInput = Input.GetAxisRaw("Horizontal");
+
+            nitroInput = Input.GetKey(KeyCode.LeftShift)
+                        || Input.GetKey(KeyCode.RightShift)
+                        || Input.GetKey(KeyCode.Space);
+        }
+
         private void FixedUpdate()
         {
-            // TODO (Yasmine Ben Daoud): Read WASD/Arrow input, apply forward/reverse force,
-            // steering rotation, lateral drift damping (rb.linearVelocity), and Shift/Space Nitro Boost.
+            // TODO (Yasmine Ben Daoud): Apply acceleration, reverse,
+            // steering, drift damping, and Nitro using the cached input values.
         }
 
         public void AddNitro(float amount)
