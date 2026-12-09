@@ -20,6 +20,7 @@ namespace TaxiRush2D
         [SerializeField] private TMP_Text levelTitleText;
         [SerializeField] private Slider healthBar;
         [SerializeField] private Slider nitroBar;
+        [SerializeField] private int lowTimeWarningSeconds = 15;
 
         [Header("Overlay Panels")]
         [SerializeField] private GameObject pausePanel;
@@ -99,6 +100,9 @@ namespace TaxiRush2D
             int mins = clamped / 60;
             int secs = clamped % 60;
             timerText.text = $"{mins:00}:{secs:00}";
+            timerText.color = clamped > 0 && clamped <= lowTimeWarningSeconds
+                ? new Color(1f, 0.28f, 0.28f, 1f)
+                : Color.white;
         }
 
         public void UpdateFare(int currentFare, int targetQuota)
