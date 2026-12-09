@@ -9,8 +9,12 @@ namespace TaxiRush2D
     /// </summary>
     public class CarHealth : MonoBehaviour
     {
+        [Header("Health Settings")]
         [SerializeField] private float maxHealth = 100f;
+
+        [Header("Crash Settings")]
         [SerializeField] private float minCrashSpeed = 2.5f;
+        [SerializeField] private float damagePerSpeedUnit = 5f;
 
         public float CurrentHealth { get; private set; }
         public float HealthNormalized => maxHealth > 0f ? CurrentHealth / maxHealth : 0f;
@@ -30,12 +34,11 @@ namespace TaxiRush2D
 
         public void TakeDamage(float amount)
         {
-            if (CurrentHealth <= 0f) return;
+            if (CurrentHealth <= 0f || amount <= 0f) return;
 
             CurrentHealth = Mathf.Max(0f, CurrentHealth - amount);
             OnHealthChanged?.Invoke(HealthNormalized);
 
-            // TODO (Yasmine Ben Daoud): Trigger crash SFX/flash via AudioManager & visual feedback.
             if (CurrentHealth <= 0f)
             {
                 OnCarDestroyed?.Invoke();
@@ -48,13 +51,34 @@ namespace TaxiRush2D
 
         public void Heal(float amount)
         {
+            if (CurrentHealth <= 0f || amount <= 0f)
+            {
+                return;
+            }
+
             CurrentHealth = Mathf.Min(maxHealth, CurrentHealth + amount);
             OnHealthChanged?.Invoke(HealthNormalized);
         }
 
         private void OnCollisionEnter2D(Collision2D collision)
         {
-            // TODO (Yasmine Ben Daoud): Calculate impact damage from collision.relativeVelocity.magnitude >= minCrashSpeed.
+            if (CurrentHealth <= 0f)
+            {
+                return;
+            }
+
+            float impactSpeed = collision.relativeVelocity.magnitude;
+
+            if (impactSpeed < minCrashSpeed)
+            {
+                return;
+            }
+
+            float damage = impactSpeed * damagePerSpeedUnit;
+
+            TakeDamage(damage);
+
+            AudioManager.Instance?.PlayCrash();
         }
     }
 }

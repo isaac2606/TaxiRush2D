@@ -19,6 +19,8 @@ namespace TaxiRush2D
         [Header("Nitro Boost")]
         [SerializeField] private float nitroMultiplier = 1.6f;
         [SerializeField] private float maxNitro = 100f;
+        [SerializeField] private float nitroDrainRate = 25f;
+        [SerializeField] private float nitroRechargeRate = 12f;
 
         private Rigidbody2D rb;
         private float currentNitro;
@@ -43,6 +45,14 @@ namespace TaxiRush2D
             OnNitroChanged?.Invoke(NitroNormalized);
         }
 
+        private void NotifyNitroChanged(float previousNitro)
+        {
+            if (!Mathf.Approximately(previousNitro, currentNitro))
+            {
+                OnNitroChanged?.Invoke(NitroNormalized);
+            }
+        }
+
         private void Update()
         {
             moveInput = Input.GetAxisRaw("Vertical");
@@ -55,8 +65,81 @@ namespace TaxiRush2D
 
         private void FixedUpdate()
         {
-            // TODO (Yasmine Ben Daoud): Apply acceleration, reverse,
-            // steering, drift damping, and Nitro using the cached input values.
+            float previousNitro = currentNitro;
+
+            // Determine whether Nitro is actively boosting.
+            bool isNitroActive = nitroInput
+                                && currentNitro > 0f
+                                && moveInput > 0f;
+
+            // Apply acceleration and Nitro multiplier.
+            float currentAcceleration = acceleration;
+
+            if (isNitroActive)
+            {
+                currentAcceleration *= nitroMultiplier;
+                currentNitro = Mathf.Max(
+                    0f,
+                    currentNitro - nitroDrainRate * Time.fixedDeltaTime
+                );
+            }
+            else
+            {
+                currentNitro = Mathf.Min(
+                    maxNitro,
+                    currentNitro + nitroRechargeRate * Time.fixedDeltaTime
+                );
+            }
+
+            // Notify listeners about Nitro changes.
+            NotifyNitroChanged(previousNitro);
+
+            // Accelerate forward or reverse.
+            Vector2 forwardDirection = transform.up;
+
+            if (moveInput != 0f)
+            {
+                rb.AddForce(
+                    forwardDirection * moveInput * currentAcceleration,
+                    ForceMode2D.Force
+                );
+            }
+
+            // Limit the taxi's maximum speed.
+            float currentMaxSpeed = isNitroActive
+                ? maxSpeed * nitroMultiplier
+                : maxSpeed;
+
+            if (rb.linearVelocity.magnitude > currentMaxSpeed)
+            {
+                rb.linearVelocity =
+                    rb.linearVelocity.normalized * currentMaxSpeed;
+            }
+
+            // Apply steering based on current speed.
+            float speedFactor = Mathf.Clamp01(
+                rb.linearVelocity.magnitude / maxSpeed
+            );
+
+            float directionFactor = moveInput < 0f ? -1f : 1f;
+
+            float rotationAmount = -steerInput
+                                * turnSpeed
+                                * speedFactor
+                                * directionFactor
+                                * Time.fixedDeltaTime;
+
+            rb.MoveRotation(rb.rotation + rotationAmount);
+
+            // Reduce sideways sliding while preserving forward movement.
+            Vector2 forwardVelocity = transform.up
+                * Vector2.Dot(rb.linearVelocity, transform.up);
+
+            Vector2 lateralVelocity = transform.right
+                * Vector2.Dot(rb.linearVelocity, transform.right);
+
+            rb.linearVelocity = forwardVelocity
+                                + lateralVelocity * driftFactor;
         }
 
         public void AddNitro(float amount)
