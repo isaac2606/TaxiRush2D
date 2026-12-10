@@ -6,6 +6,9 @@
 | :--- | :--- | :--- | :---: | :--- |
 | 2026-12-06 | Mohamed Ishak Sakkej | Created Unity 2D starter repo, organized folders, 4 scenes in Build Settings, UI/SceneFlow starter scripts, and team docs | Done | Initial commit (`Assets/Scripts/UI/`, `Assets/Scenes/`, `README.md`) |
 | 2026-12-06 | Mohamed Ishak Sakkej | Implemented `SaveManager.cs`, `MinimapController.cs`, `MainMenuController.cs`, generated `MainMenu.unity`, `HUDCanvas.prefab`, `MinimapCamera.prefab`, and created Report & Contribution templates | Done | Branch `feature/mohamed-ui-flow` (`Assets/Scenes/MainMenu.unity`, `Assets/Prefabs/HUDCanvas.prefab`, `Assets/Prefabs/MinimapCamera.prefab`) |
+| 2026-12-08 | Mohamed Ishak Sakkej | Merged `feature/sellami-audio-visuals` into `main` after Unity 6000.6.12f1 compile check; imported TextMeshPro Essentials | Done | Commits `e33ca39`, `d503924` (`Assets/TextMesh Pro/`) |
+| 2026-12-09 | Mohamed Ishak Sakkej | Added low-time red warning highlight (`<= 15s`) to HUD timer | Done | Commit `52066a9` (`Assets/Scripts/UI/UIManager.cs`) |
+| 2026-12-10 | Mohamed Ishak Sakkej | Fixed `UIManager` event unbinding/initial sync, wired MainMenu BGM & button SFX, and ran cross-branch integration audit (`T06–T09`) | Done | Commit `906288b` (`UIManager.cs`, `MainMenuController.cs`, `Docs/TestingTable.md`) |
 | | Yasmine Ben Daoud | | | |
 | | Fares Maalej | | | |
 | | Ahmed Romdhane | | | |
