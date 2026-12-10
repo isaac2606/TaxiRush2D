@@ -28,6 +28,9 @@ namespace TaxiRush2D
         [SerializeField] private GameObject gameOverPanel;
         [SerializeField] private TMP_Text gameOverReasonText;
 
+        private CarHealth boundCarHealth;
+        private TaxiController boundTaxi;
+
         private void Awake()
         {
             if (Instance != null && Instance != this)
@@ -61,18 +64,23 @@ namespace TaxiRush2D
                 GameManager.Instance.OnComboUpdated += UpdateCombo;
                 GameManager.Instance.OnLevelWon += ShowWinScreen;
                 GameManager.Instance.OnLevelLost += ShowGameOverScreen;
+
+                UpdateTimer(GameManager.Instance.TimeRemaining);
+                UpdateCombo(GameManager.Instance.ComboMultiplier);
             }
 
-            CarHealth carHealth = FindFirstObjectByType<CarHealth>();
-            if (carHealth != null)
+            boundCarHealth = FindFirstObjectByType<CarHealth>();
+            if (boundCarHealth != null)
             {
-                carHealth.OnHealthChanged += UpdateHealth;
+                boundCarHealth.OnHealthChanged += UpdateHealth;
+                UpdateHealth(boundCarHealth.HealthNormalized);
             }
 
-            TaxiController taxi = FindFirstObjectByType<TaxiController>();
-            if (taxi != null)
+            boundTaxi = FindFirstObjectByType<TaxiController>();
+            if (boundTaxi != null)
             {
-                taxi.OnNitroChanged += UpdateNitro;
+                boundTaxi.OnNitroChanged += UpdateNitro;
+                UpdateNitro(boundTaxi.NitroNormalized);
             }
         }
 
@@ -85,6 +93,16 @@ namespace TaxiRush2D
                 GameManager.Instance.OnComboUpdated -= UpdateCombo;
                 GameManager.Instance.OnLevelWon -= ShowWinScreen;
                 GameManager.Instance.OnLevelLost -= ShowGameOverScreen;
+            }
+
+            if (boundCarHealth != null)
+            {
+                boundCarHealth.OnHealthChanged -= UpdateHealth;
+            }
+
+            if (boundTaxi != null)
+            {
+                boundTaxi.OnNitroChanged -= UpdateNitro;
             }
         }
 

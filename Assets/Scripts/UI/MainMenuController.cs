@@ -25,6 +25,7 @@ namespace TaxiRush2D
         private void Start()
         {
             Time.timeScale = 1f;
+            AudioManager.Instance?.PlayMenuBGM();
             RefreshLevelSelectUI();
         }
 
@@ -63,17 +64,20 @@ namespace TaxiRush2D
 
         public void OnPlayLevelClicked(int levelNumber)
         {
+            AudioManager.Instance?.PlayButtonClick();
             SceneFlowManager.Instance?.LoadLevel(levelNumber);
         }
 
         public void OnResetProgressClicked()
         {
+            AudioManager.Instance?.PlayButtonClick();
             SaveManager.Instance?.ResetAllProgress();
             RefreshLevelSelectUI();
         }
 
         public void OnQuitClicked()
         {
+            AudioManager.Instance?.PlayButtonClick();
             SceneFlowManager.Instance?.QuitGame();
         }
     }
