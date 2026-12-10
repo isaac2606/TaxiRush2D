@@ -500,6 +500,7 @@ GameObject:
   - component: {fileID: 519420032}
   - component: {fileID: 519420031}
   - component: {fileID: 519420029}
+  - component: {fileID: 519420033}
   m_Layer: 0
   m_Name: Main Camera
   m_TagString: MainCamera
@@ -581,6 +582,26 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &519420033
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 519420028}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ab29102a2352847b4bb70bf85e103b16, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TaxiRush2D.CameraFollow
+  target: {fileID: 1661220511}
+  smoothSpeed: 5
+  offset: {x: 0, y: 0, z: -10}
+--- !u!4 &1661220511 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 8932790124513651851, guid: 3ddf51d1a55654af0a16b9ce6b4ab034, type: 3}
+  m_PrefabInstance: {fileID: 8034762552972894837}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1 &1718233360
 GameObject:
   m_ObjectHideFlags: 0
