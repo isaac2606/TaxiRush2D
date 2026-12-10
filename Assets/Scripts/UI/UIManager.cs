@@ -1,5 +1,6 @@
 using TMPro;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 namespace TaxiRush2D
@@ -25,11 +26,17 @@ namespace TaxiRush2D
         [Header("Overlay Panels")]
         [SerializeField] private GameObject pausePanel;
         [SerializeField] private GameObject winPanel;
+        [SerializeField] private TMP_Text winSummaryText;
         [SerializeField] private GameObject gameOverPanel;
         [SerializeField] private TMP_Text gameOverReasonText;
 
+        [Header("Level Save Override (0 = Auto-Detect From Scene Name)")]
+        [SerializeField] private int levelNumberOverride = 0;
+
         private CarHealth boundCarHealth;
         private TaxiController boundTaxi;
+        private int lastFare;
+        private int lastQuota;
 
         private void Awake()
         {
@@ -125,6 +132,8 @@ namespace TaxiRush2D
 
         public void UpdateFare(int currentFare, int targetQuota)
         {
+            lastFare = currentFare;
+            lastQuota = targetQuota;
             if (fareText != null)
             {
                 fareText.text = $"${currentFare} / ${targetQuota}";
@@ -156,7 +165,30 @@ namespace TaxiRush2D
         public void ShowWinScreen()
         {
             Time.timeScale = 0f;
+
+            int levelNum = GetCurrentLevelNumber();
+            int stars = SaveManager.Instance != null
+                ? SaveManager.Instance.RecordLevelWin(levelNum, lastFare, lastQuota)
+                : 1;
+
+            if (winSummaryText != null)
+            {
+                string starDisplay = new string('*', stars) + new string('-', Mathf.Max(0, 3 - stars));
+                winSummaryText.text = $"Fare: ${lastFare} / ${lastQuota}\nStars Earned: {starDisplay}";
+            }
+
+            AudioManager.Instance?.PlayCash();
             if (winPanel != null) winPanel.SetActive(true);
+        }
+
+        private int GetCurrentLevelNumber()
+        {
+            if (levelNumberOverride > 0) return levelNumberOverride;
+
+            string sceneName = SceneManager.GetActiveScene().name;
+            if (sceneName.Contains("Level3")) return 3;
+            if (sceneName.Contains("Level2")) return 2;
+            return 1;
         }
 
         public void ShowGameOverScreen(string reason)
