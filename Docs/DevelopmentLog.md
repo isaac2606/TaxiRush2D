@@ -12,3 +12,4 @@
 | 2026-12-08 | Fares Sellami | Created original CC0-style car, road, building, pickup, and UI artwork; implemented pickup/hazard behavior and reusable prefabs | Done | `Assets/Art/`; `Assets/Scripts/AudioVisual/PickupHazard.cs`; `Assets/Prefabs/` |
 | 2026-12-08 | Fares Sellami | Imported assets and verified project C# compilation; updated credits and QA log | Done | Unity 6000.6.12f1 batch import; `Docs/AssetCredits.md`; `Docs/TestingTable.md` T01 |
 | 2026-12-08 | Fares Sellami | Full interactive Menu-to-Level-3 playthrough QA | Pending | `Docs/TestingTable.md` T02–T05; awaiting integrated team scenes/gameplay |
+| 2026-12-10 | Fares Sellami | Clarified that road tiles and BGM/SFX are self-made procedural/synthesized project assets, with no external packs, recordings, or AI-generated media | Done | `Docs/AssetCredits.md` |
