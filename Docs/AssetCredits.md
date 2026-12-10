@@ -9,6 +9,7 @@ All assets currently committed in the collections below were created specificall
 | `BrickFlatTopDown`, `ConcreteFlatTopDown` | Art / Sprites | Copilot-assisted generation at Fares Sellami's direction | Original assets in `Assets/Art/Sprites/Buildings/` | CC0 1.0 dedication | City-block props |
 | `RepairWrench`, `NitroCanister`, `RoadblockCone`, `FareToken` | Art / Sprites | Copilot-assisted generation at Fares Sellami's direction | Original assets in `Assets/Art/Sprites/Pickups/` | CC0 1.0 dedication | Pickup and hazard visuals |
 | `DashboardPanel` | UI | Copilot-assisted generation at Fares Sellami's direction | Original asset in `Assets/Art/UI/` | CC0 1.0 dedication | HUD visual reference |
+| `MainMenuBackground` | Menu UI | AI-assisted illustration directed by Mohamed Ishak Sakkej | Original asset in `Assets/Art/UI/MainMenuBackground.jpg` | Project Original | Main Menu background (`MainMenu.unity`) |
 | `MenuLoop`, `DaytimeLoop`, `NightRushLoop` | Audio / BGM | Copilot-assisted generation at Fares Sellami's direction | Original synthesized WAV files in `Assets/Audio/Resources/BGM/` | CC0 1.0 dedication | Main menu, daytime levels and low-time/night play |
 | `Crash`, `Pickup`, `Cash`, `Nitro`, `Horn`, `Siren`, `ButtonClick` | Audio / SFX | Copilot-assisted generation at Fares Sellami's direction | Original synthesized WAV files in `Assets/Audio/Resources/SFX/` | CC0 1.0 dedication | Gameplay and UI feedback |
 
