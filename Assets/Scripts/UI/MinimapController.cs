@@ -12,8 +12,22 @@ namespace TaxiRush2D
         [Header("Target & Camera Settings")]
         [SerializeField] private Transform playerTransform;
         [SerializeField] private float cameraZOffset = -20f;
+        [SerializeField] private float orthographicSize = 12f;
         [SerializeField] private bool followSmoothly = true;
         [SerializeField] private float followSpeed = 12f;
+        [SerializeField] private bool lockNorthUp = true;
+
+        private Camera minimapCamera;
+
+        private void Awake()
+        {
+            minimapCamera = GetComponent<Camera>();
+            if (minimapCamera != null)
+            {
+                minimapCamera.orthographic = true;
+                minimapCamera.orthographicSize = Mathf.Max(4f, orthographicSize);
+            }
+        }
 
         private void Start()
         {
@@ -24,11 +38,21 @@ namespace TaxiRush2D
                 {
                     playerTransform = taxi.transform;
                 }
+                else
+                {
+                    GameObject playerObj = GameObject.FindGameObjectWithTag("Player");
+                    if (playerObj != null) playerTransform = playerObj.transform;
+                }
             }
         }
 
         private void LateUpdate()
         {
+            if (lockNorthUp)
+            {
+                transform.rotation = Quaternion.identity;
+            }
+
             if (playerTransform == null) return;
 
             Vector3 targetPosition = new Vector3(
@@ -44,6 +68,20 @@ namespace TaxiRush2D
             else
             {
                 transform.position = targetPosition;
+            }
+        }
+
+        public void SetTarget(Transform target)
+        {
+            playerTransform = target;
+        }
+
+        public void SetZoom(float size)
+        {
+            orthographicSize = Mathf.Max(4f, size);
+            if (minimapCamera != null)
+            {
+                minimapCamera.orthographicSize = orthographicSize;
             }
         }
     }
