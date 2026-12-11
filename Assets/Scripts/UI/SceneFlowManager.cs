@@ -35,6 +35,29 @@ namespace TaxiRush2D
             Instance = this;
         }
 
+        private void Start()
+        {
+            PlaySceneBGM(SceneManager.GetActiveScene().name);
+        }
+
+        private void PlaySceneBGM(string sceneName)
+        {
+            if (AudioManager.Instance == null) return;
+
+            if (sceneName == mainMenuScene)
+            {
+                AudioManager.Instance.PlayMenuBGM();
+            }
+            else if (sceneName.Contains("Level3"))
+            {
+                AudioManager.Instance.PlayNightRushBGM();
+            }
+            else
+            {
+                AudioManager.Instance.PlayDaytimeBGM();
+            }
+        }
+
         private void Update()
         {
             if (SceneManager.GetActiveScene().name == mainMenuScene)
@@ -61,6 +84,7 @@ namespace TaxiRush2D
 
         public void LoadMainMenu()
         {
+            AudioManager.Instance?.PlayButtonClick();
             SetPaused(false);
             SceneManager.LoadScene(mainMenuScene);
         }
@@ -75,18 +99,21 @@ namespace TaxiRush2D
                 return;
             }
 
+            AudioManager.Instance?.PlayButtonClick();
             SetPaused(false);
             SceneManager.LoadScene(levelScenes[index]);
         }
 
         public void RestartCurrentLevel()
         {
+            AudioManager.Instance?.PlayButtonClick();
             SetPaused(false);
             SceneManager.LoadScene(SceneManager.GetActiveScene().name);
         }
 
         public void LoadNextLevel()
         {
+            AudioManager.Instance?.PlayButtonClick();
             string current = SceneManager.GetActiveScene().name;
             for (int i = 0; i < levelScenes.Length; i++)
             {
@@ -103,6 +130,7 @@ namespace TaxiRush2D
 
         public void TogglePause()
         {
+            AudioManager.Instance?.PlayButtonClick();
             SetPaused(!IsPaused);
         }
 
