@@ -20,6 +20,7 @@ namespace TaxiRush2D
         [SerializeField] private TMP_Text comboText;
         [SerializeField] private TMP_Text levelTitleText;
         [SerializeField] private Slider healthBar;
+        [SerializeField] private Image healthFillImage;
         [SerializeField] private Slider nitroBar;
         [SerializeField] private int lowTimeWarningSeconds = 15;
 
@@ -149,7 +150,25 @@ namespace TaxiRush2D
 
         public void UpdateHealth(float normalizedHealth)
         {
-            if (healthBar != null) healthBar.value = Mathf.Clamp01(normalizedHealth);
+            float clamped = Mathf.Clamp01(normalizedHealth);
+            if (healthBar != null)
+            {
+                healthBar.value = clamped;
+                if (healthFillImage == null && healthBar.fillRect != null)
+                {
+                    healthFillImage = healthBar.fillRect.GetComponent<Image>();
+                }
+            }
+
+            if (healthFillImage != null)
+            {
+                if (clamped <= 0.25f)
+                    healthFillImage.color = new Color(0.92f, 0.22f, 0.22f, 1f);
+                else if (clamped <= 0.50f)
+                    healthFillImage.color = new Color(0.96f, 0.72f, 0.18f, 1f);
+                else
+                    healthFillImage.color = new Color(0.20f, 0.80f, 0.35f, 1f);
+            }
         }
 
         public void UpdateNitro(float normalizedNitro)
