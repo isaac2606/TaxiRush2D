@@ -189,10 +189,18 @@ namespace TaxiRush2D
 
         private void PlaySirenIfReady(bool force)
         {
-            if (sirenClip == null || AudioManager.Instance == null) return;
+            if (AudioManager.Instance == null) return;
             if (!force && Time.time - lastSirenTime < sirenInterval) return;
 
-            AudioManager.Instance.PlaySFX(sirenClip, 0.75f);
+            if (sirenClip != null)
+            {
+                AudioManager.Instance.PlaySFX(sirenClip, 0.75f);
+            }
+            else
+            {
+                AudioManager.Instance.PlaySiren();
+            }
+
             lastSirenTime = Time.time;
         }
 
