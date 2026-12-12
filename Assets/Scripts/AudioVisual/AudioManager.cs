@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace TaxiRush2D
 {
@@ -10,9 +11,18 @@ namespace TaxiRush2D
     {
         public static AudioManager Instance { get; private set; }
 
-        [Header("Audio Sources")]
+        private const float RushTimeThreshold = 20f;
+
+        [Header("Sources")]
         [SerializeField] private AudioSource bgmSource;
         [SerializeField] private AudioSource sfxSource;
+
+        [Header("Background Music")]
+        [SerializeField] private AudioClip menuBgmClip;
+        [SerializeField] private AudioClip daytimeBgmClip;
+        [SerializeField] private AudioClip nightRushBgmClip;
+        [SerializeField, Range(0f, 1f)] private float bgmVolume = 0.35f;
+        [SerializeField, Range(0f, 1f)] private float rushBgmVolume = 0.4f;
 
         [Header("SFX Clips")]
         [SerializeField] private AudioClip crashClip;
@@ -23,6 +33,33 @@ namespace TaxiRush2D
         [SerializeField] private AudioClip sirenClip;
         [SerializeField] private AudioClip buttonClickClip;
 
+        [Header("SFX Volumes")]
+        [SerializeField, Range(0f, 1f)] private float crashVolume = 0.7f;
+        [SerializeField, Range(0f, 1f)] private float pickupVolume = 0.65f;
+        [SerializeField, Range(0f, 1f)] private float cashVolume = 0.65f;
+        [SerializeField, Range(0f, 1f)] private float nitroVolume = 0.6f;
+        [SerializeField, Range(0f, 1f)] private float hornVolume = 0.55f;
+        [SerializeField, Range(0f, 1f)] private float sirenVolume = 0.5f;
+        [SerializeField, Range(0f, 1f)] private float buttonClickVolume = 0.4f;
+
+        private GameManager subscribedGameManager;
+        private bool isRushMusic;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetInstance()
+        {
+            Instance = null;
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        private static void CreatePersistentAudioManager()
+        {
+            if (Instance != null) return;
+
+            var managerObject = new GameObject(nameof(AudioManager));
+            managerObject.AddComponent<AudioManager>();
+        }
+
         private void Awake()
         {
             if (Instance != null && Instance != this)
@@ -30,25 +67,159 @@ namespace TaxiRush2D
                 Destroy(gameObject);
                 return;
             }
+
             Instance = this;
+            DontDestroyOnLoad(gameObject);
+            EnsureAudioSources();
+            LoadDefaultClips();
+            SceneManager.sceneLoaded += HandleSceneLoaded;
+        }
+
+        private void Start()
+        {
+            HandleSceneLoaded(SceneManager.GetActiveScene(), LoadSceneMode.Single);
+        }
+
+        private void OnDestroy()
+        {
+            if (Instance != this) return;
+
+            SceneManager.sceneLoaded -= HandleSceneLoaded;
+            SubscribeToGameManager(null);
+            Instance = null;
+        }
+
+        private void EnsureAudioSources()
+        {
+            if (bgmSource == null)
+            {
+                bgmSource = gameObject.AddComponent<AudioSource>();
+            }
+
+            if (sfxSource == null)
+            {
+                sfxSource = gameObject.AddComponent<AudioSource>();
+            }
+
+            bgmSource.playOnAwake = false;
+            bgmSource.loop = true;
+            bgmSource.spatialBlend = 0f;
+            sfxSource.playOnAwake = false;
+            sfxSource.loop = false;
+            sfxSource.spatialBlend = 0f;
+        }
+
+        private void LoadDefaultClips()
+        {
+            menuBgmClip ??= Resources.Load<AudioClip>("BGM/MenuLoop");
+            daytimeBgmClip ??= Resources.Load<AudioClip>("BGM/DaytimeLoop");
+            nightRushBgmClip ??= Resources.Load<AudioClip>("BGM/NightRushLoop");
+
+            crashClip ??= Resources.Load<AudioClip>("SFX/Crash");
+            pickupClip ??= Resources.Load<AudioClip>("SFX/Pickup");
+            cashClip ??= Resources.Load<AudioClip>("SFX/Cash");
+            nitroClip ??= Resources.Load<AudioClip>("SFX/Nitro");
+            hornClip ??= Resources.Load<AudioClip>("SFX/Horn");
+            sirenClip ??= Resources.Load<AudioClip>("SFX/Siren");
+            buttonClickClip ??= Resources.Load<AudioClip>("SFX/ButtonClick");
+        }
+
+        private void HandleSceneLoaded(Scene scene, LoadSceneMode mode)
+        {
+            SubscribeToGameManager(GameManager.Instance);
+            isRushMusic = false;
+
+            if (scene.name == "MainMenu")
+            {
+                PlayBGM(menuBgmClip, bgmVolume);
+            }
+            else if (scene.name == "Level3_Night")
+            {
+                PlayBGM(nightRushBgmClip, bgmVolume);
+            }
+            else
+            {
+                PlayBGM(daytimeBgmClip, bgmVolume);
+            }
+        }
+
+        private void SubscribeToGameManager(GameManager gameManager)
+        {
+            if (subscribedGameManager == gameManager) return;
+
+            if (subscribedGameManager != null)
+            {
+                subscribedGameManager.OnTimerUpdated -= HandleTimerUpdated;
+            }
+
+            subscribedGameManager = gameManager;
+            if (subscribedGameManager != null)
+            {
+                subscribedGameManager.OnTimerUpdated += HandleTimerUpdated;
+            }
+        }
+
+        private void HandleTimerUpdated(float timeRemaining)
+        {
+            if (timeRemaining <= RushTimeThreshold && !isRushMusic)
+            {
+                isRushMusic = true;
+                PlayBGM(nightRushBgmClip, rushBgmVolume);
+            }
+            else if (timeRemaining > RushTimeThreshold && isRushMusic)
+            {
+                isRushMusic = false;
+                string sceneName = SceneManager.GetActiveScene().name;
+                AudioClip sceneClip = sceneName == "MainMenu"
+                    ? menuBgmClip
+                    : sceneName == "Level3_Night"
+                        ? nightRushBgmClip
+                        : daytimeBgmClip;
+                PlayBGM(sceneClip, bgmVolume);
+            }
         }
 
         public void PlayBGM(AudioClip clip, float volume = 0.5f)
         {
-            if (bgmSource == null || clip == null) return;
+            if (clip == null) return;
+            EnsureAudioSources();
+            if (bgmSource.clip == clip && bgmSource.isPlaying)
+            {
+                bgmSource.volume = Mathf.Clamp01(volume);
+                return;
+            }
+
             bgmSource.clip = clip;
-            bgmSource.volume = volume;
-            bgmSource.loop = true;
+            bgmSource.volume = Mathf.Clamp01(volume);
             bgmSource.Play();
         }
 
         public void PlaySFX(AudioClip clip, float volume = 1f)
         {
-            if (sfxSource == null || clip == null) return;
-            sfxSource.PlayOneShot(clip, volume);
+            if (clip == null) return;
+            EnsureAudioSources();
+            sfxSource.PlayOneShot(clip, Mathf.Clamp01(volume));
         }
 
-        // TODO (Fares Sellami): Add convenience methods (PlayCrash, PlayPickup, PlayCash, PlayNitro, PlayButtonClick)
-        // and volume balance settings across all 3 levels.
+        public void PlayCrash() => PlaySFX(crashClip, crashVolume);
+        public void PlayPickup() => PlaySFX(pickupClip, pickupVolume);
+        public void PlayCash() => PlaySFX(cashClip, cashVolume);
+        public void PlayNitro() => PlaySFX(nitroClip, nitroVolume);
+        public void PlayHorn() => PlaySFX(hornClip, hornVolume);
+        public void PlaySiren() => PlaySFX(sirenClip, sirenVolume);
+        public void PlayButtonClick() => PlaySFX(buttonClickClip, buttonClickVolume);
+
+        public void PlayMenuBGM() => PlayBGM(menuBgmClip, bgmVolume);
+        public void PlayDaytimeBGM() => PlayBGM(daytimeBgmClip, bgmVolume);
+        public void PlayNightRushBGM() => PlayBGM(nightRushBgmClip, bgmVolume);
+
+        private void OnApplicationQuit()
+        {
+            if (Instance == this)
+            {
+                SceneManager.sceneLoaded -= HandleSceneLoaded;
+                SubscribeToGameManager(null);
+            }
+        }
     }
 }
