@@ -36,6 +36,15 @@ namespace TaxiRush2D
 
         private CarHealth boundCarHealth;
         private TaxiController boundTaxi;
+        private Rigidbody2D boundTaxiRb;
+        private PassengerManager passengerManager;
+        private Camera mainCam;
+        private TMP_Text objectiveStatusText;
+        private TMP_Text speedText;
+        private RectTransform offscreenIndicatorRect;
+        private Image offscreenIndicatorImage;
+        private Texture2D edgeArrowTexture;
+        private Sprite edgeArrowSprite;
         private int lastFare;
         private int lastQuota;
 
@@ -59,6 +68,16 @@ namespace TaxiRush2D
 
             EnsureOptionalHudLabels();
             BindEvents();
+            passengerManager = FindFirstObjectByType<PassengerManager>();
+            mainCam = Camera.main;
+            if (boundTaxi != null) boundTaxiRb = boundTaxi.GetComponent<Rigidbody2D>();
+        }
+
+        private void LateUpdate()
+        {
+            UpdateObjectiveStatus();
+            UpdateSpeedometer();
+            UpdateOffscreenIndicator();
         }
 
         private void EnsureOptionalHudLabels()
@@ -99,11 +118,165 @@ namespace TaxiRush2D
                 tmp.alignment = TextAlignmentOptions.Center;
                 tmp.color = new Color(1f, 0.86f, 0.22f, 1f);
             }
+
+            if (objectiveStatusText == null)
+            {
+                GameObject obj = new GameObject("ObjectiveStatusText", typeof(RectTransform), typeof(TextMeshProUGUI));
+                obj.transform.SetParent(transform, false);
+                RectTransform rect = obj.GetComponent<RectTransform>();
+                rect.anchorMin = new Vector2(0.5f, 1f);
+                rect.anchorMax = new Vector2(0.5f, 1f);
+                rect.pivot = new Vector2(0.5f, 1f);
+                rect.anchoredPosition = new Vector2(0f, -86f);
+                rect.sizeDelta = new Vector2(460f, 34f);
+                TextMeshProUGUI tmp = obj.GetComponent<TextMeshProUGUI>();
+                if (tmp.font == null && timerText != null) tmp.font = timerText.font;
+                tmp.fontSize = 22;
+                tmp.fontStyle = FontStyles.Bold;
+                tmp.alignment = TextAlignmentOptions.Center;
+                tmp.text = "";
+                objectiveStatusText = tmp;
+            }
+
+            if (speedText == null)
+            {
+                GameObject obj = new GameObject("SpeedometerText", typeof(RectTransform), typeof(TextMeshProUGUI));
+                obj.transform.SetParent(transform, false);
+                RectTransform rect = obj.GetComponent<RectTransform>();
+                rect.anchorMin = new Vector2(0f, 0f);
+                rect.anchorMax = new Vector2(0f, 0f);
+                rect.pivot = new Vector2(0f, 0f);
+                rect.anchoredPosition = new Vector2(28f, 142f);
+                rect.sizeDelta = new Vector2(220f, 32f);
+                TextMeshProUGUI tmp = obj.GetComponent<TextMeshProUGUI>();
+                if (tmp.font == null && timerText != null) tmp.font = timerText.font;
+                tmp.fontSize = 22;
+                tmp.fontStyle = FontStyles.Bold;
+                tmp.alignment = TextAlignmentOptions.Left;
+                tmp.color = new Color(0.95f, 0.95f, 0.98f, 1f);
+                tmp.text = "0 KM/H";
+                speedText = tmp;
+            }
+
+            if (offscreenIndicatorRect == null)
+            {
+                GameObject obj = new GameObject("OffscreenObjectiveArrow", typeof(RectTransform), typeof(Image));
+                obj.transform.SetParent(transform, false);
+                offscreenIndicatorRect = obj.GetComponent<RectTransform>();
+                offscreenIndicatorRect.anchorMin = new Vector2(0.5f, 0.5f);
+                offscreenIndicatorRect.anchorMax = new Vector2(0.5f, 0.5f);
+                offscreenIndicatorRect.pivot = new Vector2(0.5f, 0.5f);
+                offscreenIndicatorRect.sizeDelta = new Vector2(42f, 42f);
+
+                edgeArrowSprite = BuildEdgeArrowSprite();
+                offscreenIndicatorImage = obj.GetComponent<Image>();
+                offscreenIndicatorImage.sprite = edgeArrowSprite;
+                offscreenIndicatorImage.raycastTarget = false;
+                obj.SetActive(false);
+            }
+        }
+
+        private Sprite BuildEdgeArrowSprite()
+        {
+            const int size = 32;
+            edgeArrowTexture = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            edgeArrowTexture.filterMode = FilterMode.Bilinear;
+            Color[] pixels = new Color[size * size];
+            for (int y = 0; y < size; y++)
+            {
+                float ny = y / (float)(size - 1);
+                float halfWidth = (1f - ny) * 0.44f;
+                for (int x = 0; x < size; x++)
+                {
+                    float nx = Mathf.Abs((x / (float)(size - 1)) - 0.5f);
+                    pixels[y * size + x] = nx <= halfWidth && ny >= 0.08f
+                        ? Color.white
+                        : Color.clear;
+                }
+            }
+            edgeArrowTexture.SetPixels(pixels);
+            edgeArrowTexture.Apply();
+            return Sprite.Create(edgeArrowTexture, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 32f);
+        }
+
+        private void UpdateObjectiveStatus()
+        {
+            if (objectiveStatusText == null) return;
+            if (passengerManager == null) passengerManager = FindFirstObjectByType<PassengerManager>();
+            if (passengerManager == null || passengerManager.ActiveTarget == null)
+            {
+                objectiveStatusText.text = "";
+                return;
+            }
+
+            if (passengerManager.HasPassenger)
+            {
+                int sec = Mathf.CeilToInt(passengerManager.DeliveryTimeRemaining);
+                objectiveStatusText.text = $"DROP OFF PASSENGER ({sec}s)";
+                objectiveStatusText.color = new Color(0.22f, 0.90f, 1f, 1f);
+            }
+            else
+            {
+                objectiveStatusText.text = "FIND PASSENGER";
+                objectiveStatusText.color = new Color(0.28f, 0.96f, 0.48f, 1f);
+            }
+        }
+
+        private void UpdateSpeedometer()
+        {
+            if (speedText == null || boundTaxiRb == null) return;
+            int kmh = Mathf.RoundToInt(boundTaxiRb.linearVelocity.magnitude * 12f);
+            speedText.text = $"{kmh} KM/H";
+        }
+
+        private void UpdateOffscreenIndicator()
+        {
+            if (offscreenIndicatorRect == null) return;
+            if (mainCam == null) mainCam = Camera.main;
+            if (passengerManager == null) passengerManager = FindFirstObjectByType<PassengerManager>();
+
+            if (mainCam == null || passengerManager == null || passengerManager.ActiveTarget == null)
+            {
+                offscreenIndicatorRect.gameObject.SetActive(false);
+                return;
+            }
+
+            Vector3 vp = mainCam.WorldToViewportPoint(passengerManager.ActiveTarget.position);
+            bool onScreen = vp.z > 0f && vp.x >= 0.05f && vp.x <= 0.95f && vp.y >= 0.05f && vp.y <= 0.95f;
+            if (onScreen)
+            {
+                offscreenIndicatorRect.gameObject.SetActive(false);
+                return;
+            }
+
+            if (vp.z < 0f) vp *= -1f;
+            Vector2 dir = new Vector2(vp.x - 0.5f, vp.y - 0.5f).normalized;
+            RectTransform canvasRect = transform as RectTransform;
+            float halfW = (canvasRect != null ? canvasRect.rect.width : 1920f) * 0.5f - 54f;
+            float halfH = (canvasRect != null ? canvasRect.rect.height : 1080f) * 0.5f - 54f;
+
+            float scaleX = Mathf.Abs(dir.x) > 0.001f ? halfW / Mathf.Abs(dir.x) : float.MaxValue;
+            float scaleY = Mathf.Abs(dir.y) > 0.001f ? halfH / Mathf.Abs(dir.y) : float.MaxValue;
+            float scale = Mathf.Min(scaleX, scaleY);
+
+            offscreenIndicatorRect.gameObject.SetActive(true);
+            offscreenIndicatorRect.anchoredPosition = dir * scale;
+            float angle = Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg - 90f;
+            offscreenIndicatorRect.localRotation = Quaternion.Euler(0f, 0f, angle);
+
+            if (offscreenIndicatorImage != null)
+            {
+                offscreenIndicatorImage.color = passengerManager.HasPassenger
+                    ? new Color(0.22f, 0.90f, 1f, 0.95f)
+                    : new Color(0.28f, 0.96f, 0.48f, 0.95f);
+            }
         }
 
         private void OnDestroy()
         {
             UnbindEvents();
+            if (edgeArrowSprite != null) Destroy(edgeArrowSprite);
+            if (edgeArrowTexture != null) Destroy(edgeArrowTexture);
             if (Instance == this) Instance = null;
         }
 
@@ -238,7 +411,9 @@ namespace TaxiRush2D
             if (winSummaryText != null)
             {
                 string starDisplay = new string('*', stars) + new string('-', Mathf.Max(0, 3 - stars));
-                winSummaryText.text = $"Fare: ${lastFare} / ${lastQuota}\nStars Earned: {starDisplay}";
+                int bestFare = SaveManager.Instance != null ? SaveManager.Instance.GetBestFare(levelNum) : lastFare;
+                int rem = GameManager.Instance != null ? Mathf.Max(0, Mathf.CeilToInt(GameManager.Instance.TimeRemaining)) : 0;
+                winSummaryText.text = $"Fare: ${lastFare} / ${lastQuota}  (Best: ${bestFare})\nTime Left: {rem / 60:00}:{rem % 60:00}  |  Stars: {starDisplay}";
             }
 
             AudioManager.Instance?.PlayCash();
@@ -259,7 +434,10 @@ namespace TaxiRush2D
         {
             Time.timeScale = 0f;
             SceneFlowManager.UpdateCursorState(true);
-            if (gameOverReasonText != null) gameOverReasonText.text = reason;
+            if (gameOverReasonText != null)
+            {
+                gameOverReasonText.text = $"{reason}\nFare Earned: ${lastFare} / ${lastQuota}";
+            }
             if (gameOverPanel != null) gameOverPanel.SetActive(true);
         }
     }
