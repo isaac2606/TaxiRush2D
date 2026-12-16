@@ -20,6 +20,8 @@
 | 2026-12-10 | Yasmine Ben Daoud | Created the Level 1 suburbs layout and PlayerTaxi prefab; implemented smooth camera follow | Done | Commits `e535382`, `cfbba12` (`Assets/Scenes/Level1_Suburbs.unity`, `Assets/Prefabs/PlayerTaxi.prefab`, `CameraFollow.cs`) |
 | 2026-12-12 | Yasmine Ben Daoud | Expanded Level 1 road layout and added three traffic cars with waypoint routes | Done | Commits `816a9ac`, `7ef795b`, `5335e76` (`Assets/Scenes/Level1_Suburbs.unity`, `TrafficRoute_01`, `TrafficRoute_02`, `TrafficRoute_03`) |
 | 2026-12-13 | Yasmine Ben Daoud | Added three passenger pickup points and three drop-off points to Level 1 | Done | Commit `5c31a8d` (`Assets/Scenes/Level1_Suburbs.unity`, `PassengerPoints/`) |
+| 2026-12-16 | Yasmine Ben Daoud | Merged the latest changes from `main` into the player Level 1 feature branch | Done | Commit `83805d5` |
+| 2026-12-16 | Yasmine Ben Daoud | Fixed minimap radar marker visibility using the `MinimapOnly` layer and main camera culling mask | Done | Commit `03aebce` (`MinimapController.cs`, `ProjectSettings/TagManager.asset`, `Level1_Suburbs.unity`) |
 | | Fares Maalej | | | |
 | 2026-12-07 | Ahmed Romdhane | Cloned repo, created `feature/ahmed-traffic-l3` branch, and implemented initial `TrafficCarAI.cs` & `PatrolCarAI.cs` | Done | `Assets/Scripts/Traffic/TrafficCarAI.cs`, `Assets/Scripts/Traffic/PatrolCarAI.cs` |
 | 2026-12-12 | Ahmed Romdhane | Wired `AudioManager.Instance.PlaySiren()` in `PatrolCarAI.cs`, created `TrafficCar`, `TrafficTruck`, and `PatrolCar` prefabs, and built `Level3_Night.unity` night district | Done | `Assets/Prefabs/TrafficCar.prefab`, `TrafficTruck.prefab`, `PatrolCar.prefab`, `Assets/Scenes/Level3_Night.unity` |
