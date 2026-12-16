@@ -1,33 +1,31 @@
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace TaxiRush2D
 {
     /// <summary>
     /// Owner: Mohamed Ishak Sakkej (SWE2409143)
     /// Smoothly follows the player taxi with a top-down orthographic minimap camera
-    /// that outputs to a RenderTexture displayed on the HUD RawImage.
+    /// that outputs to a RenderTexture displayed on the HUD RawImage, and renders
+    /// crisp UI radar dots inside the minimap frame (never overlapping the main camera).
     /// </summary>
     public class MinimapController : MonoBehaviour
     {
         [Header("Target & Camera Settings")]
         [SerializeField] private Transform playerTransform;
         [SerializeField] private float cameraZOffset = -20f;
-        [SerializeField] private float orthographicSize = 26f;
+        [SerializeField] private float orthographicSize = 24f;
         [SerializeField] private bool followSmoothly = true;
         [SerializeField] private float followSpeed = 12f;
         [SerializeField] private bool lockNorthUp = true;
-        [SerializeField] private Color minimapBackground = new Color(0.22f, 0.27f, 0.34f, 1f);
-
-        [Header("Radar Markers")]
-        [SerializeField] private bool showRadarMarkers = true;
-        [SerializeField] private float playerMarkerScale = 2.6f;
-        [SerializeField] private float targetMarkerScale = 3.0f;
+        [SerializeField] private Color minimapBackground = new Color(0.14f, 0.17f, 0.22f, 1f);
 
         private Camera minimapCamera;
         private PassengerManager passengerManager;
-        private Transform playerMarker;
-        private Transform targetMarker;
-        private SpriteRenderer targetMarkerRenderer;
+        private RectTransform minimapDisplayRect;
+        private RectTransform playerDotRect;
+        private RectTransform targetDotRect;
+        private Image targetDotImage;
 
         private void Awake()
         {
@@ -43,51 +41,58 @@ namespace TaxiRush2D
 
         private void Start()
         {
-            if (playerTransform == null)
-            {
-                TaxiController taxi = FindFirstObjectByType<TaxiController>();
-                if (taxi != null)
-                {
-                    playerTransform = taxi.transform;
-                }
-                else
-                {
-                    GameObject playerObj = GameObject.FindGameObjectWithTag("Player");
-                    if (playerObj != null) playerTransform = playerObj.transform;
-                }
-            }
-
+            ResolvePlayer();
             passengerManager = FindFirstObjectByType<PassengerManager>();
-
-            if (showRadarMarkers)
-            {
-                CreateRadarMarkers();
-            }
+            SetupHudRadarDots();
         }
 
-        private void CreateRadarMarkers()
+        private void ResolvePlayer()
         {
-            Sprite dotSprite = CreateCircleSprite(32);
+            if (playerTransform != null) return;
 
-            if (playerTransform != null)
+            TaxiController taxi = FindFirstObjectByType<TaxiController>();
+            if (taxi != null)
             {
-                GameObject pObj = new GameObject("MinimapPlayerMarker");
-                SpriteRenderer sr = pObj.AddComponent<SpriteRenderer>();
-                sr.sprite = dotSprite;
-                sr.color = new Color(1f, 0.86f, 0.12f, 1f); // Bright taxi yellow
-                sr.sortingOrder = 50;
-                pObj.transform.localScale = Vector3.one * playerMarkerScale;
-                playerMarker = pObj.transform;
+                playerTransform = taxi.transform;
+                return;
             }
 
-            GameObject tObj = new GameObject("MinimapTargetMarker");
-            targetMarkerRenderer = tObj.AddComponent<SpriteRenderer>();
-            targetMarkerRenderer.sprite = dotSprite;
-            targetMarkerRenderer.color = new Color(0.18f, 0.95f, 0.45f, 1f); // Bright green pickup
-            targetMarkerRenderer.sortingOrder = 51;
-            tObj.transform.localScale = Vector3.one * targetMarkerScale;
-            tObj.SetActive(false);
-            targetMarker = tObj.transform;
+            GameObject playerObj = GameObject.FindGameObjectWithTag("Player");
+            if (playerObj != null) playerTransform = playerObj.transform;
+        }
+
+        private void SetupHudRadarDots()
+        {
+            if (UIManager.Instance == null) return;
+
+            Transform displayTf = UIManager.Instance.transform.Find("MinimapFrame/MinimapDisplay");
+            if (displayTf == null) return;
+
+            minimapDisplayRect = displayTf.GetComponent<RectTransform>();
+            if (minimapDisplayRect == null) return;
+
+            Sprite dotSprite = CreateCircleSprite(32);
+
+            playerDotRect = CreateHudDot("PlayerRadarDot", minimapDisplayRect, dotSprite, new Color(1f, 0.86f, 0.12f, 1f), 14f);
+            targetDotRect = CreateHudDot("TargetRadarDot", minimapDisplayRect, dotSprite, new Color(0.18f, 0.95f, 0.45f, 1f), 16f);
+            targetDotImage = targetDotRect.GetComponent<Image>();
+            targetDotRect.gameObject.SetActive(false);
+        }
+
+        private static RectTransform CreateHudDot(string dotName, Transform parent, Sprite sprite, Color color, float sizePx)
+        {
+            GameObject obj = new GameObject(dotName, typeof(RectTransform), typeof(Image));
+            obj.transform.SetParent(parent, false);
+            RectTransform rect = obj.GetComponent<RectTransform>();
+            rect.anchorMin = new Vector2(0.5f, 0.5f);
+            rect.anchorMax = new Vector2(0.5f, 0.5f);
+            rect.pivot = new Vector2(0.5f, 0.5f);
+            rect.sizeDelta = new Vector2(sizePx, sizePx);
+            Image img = obj.GetComponent<Image>();
+            img.sprite = sprite;
+            img.color = color;
+            img.raycastTarget = false;
+            return rect;
         }
 
         private static Sprite CreateCircleSprite(int size)
@@ -104,8 +109,8 @@ namespace TaxiRush2D
                     float distSq = dx * dx + dy * dy;
                     if (distSq <= radiusSq)
                     {
-                        bool isBorder = distSq >= radiusSq * 0.72f;
-                        tex.SetPixel(x, y, isBorder ? new Color(0.08f, 0.10f, 0.14f, 1f) : Color.white);
+                        bool isBorder = distSq >= radiusSq * 0.68f;
+                        tex.SetPixel(x, y, isBorder ? new Color(0.06f, 0.08f, 0.12f, 1f) : Color.white);
                     }
                     else
                     {
@@ -124,6 +129,10 @@ namespace TaxiRush2D
                 transform.rotation = Quaternion.identity;
             }
 
+            if (playerTransform == null) ResolvePlayer();
+            if (passengerManager == null) passengerManager = FindFirstObjectByType<PassengerManager>();
+            if (minimapDisplayRect == null) SetupHudRadarDots();
+
             if (playerTransform != null)
             {
                 Vector3 targetPosition = new Vector3(
@@ -135,34 +144,45 @@ namespace TaxiRush2D
                 transform.position = followSmoothly
                     ? Vector3.Lerp(transform.position, targetPosition, followSpeed * Time.deltaTime)
                     : targetPosition;
-
-                if (playerMarker != null)
-                {
-                    playerMarker.position = new Vector3(playerTransform.position.x, playerTransform.position.y, -1f);
-                }
             }
 
-            if (targetMarker != null && passengerManager != null)
+            UpdateHudRadarDots();
+        }
+
+        private void UpdateHudRadarDots()
+        {
+            if (minimapCamera == null || minimapDisplayRect == null) return;
+
+            Vector2 mapSize = minimapDisplayRect.rect.size;
+            float halfW = mapSize.x * 0.44f;
+            float halfH = mapSize.y * 0.44f;
+
+            if (playerDotRect != null && playerTransform != null)
             {
-                if (passengerManager.ActiveTarget != null)
+                Vector3 vp = minimapCamera.WorldToViewportPoint(playerTransform.position);
+                float px = Mathf.Clamp((vp.x - 0.5f) * mapSize.x, -halfW, halfW);
+                float py = Mathf.Clamp((vp.y - 0.5f) * mapSize.y, -halfH, halfH);
+                playerDotRect.anchoredPosition = new Vector2(px, py);
+            }
+
+            if (targetDotRect != null && passengerManager != null && passengerManager.ActiveTarget != null)
+            {
+                targetDotRect.gameObject.SetActive(true);
+                Vector3 vp = minimapCamera.WorldToViewportPoint(passengerManager.ActiveTarget.position);
+                float tx = Mathf.Clamp((vp.x - 0.5f) * mapSize.x, -halfW, halfW);
+                float ty = Mathf.Clamp((vp.y - 0.5f) * mapSize.y, -halfH, halfH);
+                targetDotRect.anchoredPosition = new Vector2(tx, ty);
+
+                if (targetDotImage != null)
                 {
-                    targetMarker.gameObject.SetActive(true);
-                    targetMarker.position = new Vector3(
-                        passengerManager.ActiveTarget.position.x,
-                        passengerManager.ActiveTarget.position.y,
-                        -1f
-                    );
-                    if (targetMarkerRenderer != null)
-                    {
-                        targetMarkerRenderer.color = passengerManager.HasPassenger
-                            ? new Color(0.18f, 0.85f, 1f, 1f)  // Cyan for Drop-Off
-                            : new Color(0.18f, 0.95f, 0.45f, 1f); // Green for Pickup
-                    }
+                    targetDotImage.color = passengerManager.HasPassenger
+                        ? new Color(0.18f, 0.85f, 1f, 1f)  // Cyan = Drop-off
+                        : new Color(0.18f, 0.95f, 0.45f, 1f); // Green = Pickup
                 }
-                else
-                {
-                    targetMarker.gameObject.SetActive(false);
-                }
+            }
+            else if (targetDotRect != null)
+            {
+                targetDotRect.gameObject.SetActive(false);
             }
         }
 
@@ -173,7 +193,7 @@ namespace TaxiRush2D
 
         public void SetZoom(float size)
         {
-            orthographicSize = Mathf.Max(4f, size);
+            orthographicSize = Mathf.Max(8f, size);
             if (minimapCamera != null)
             {
                 minimapCamera.orthographicSize = orthographicSize;

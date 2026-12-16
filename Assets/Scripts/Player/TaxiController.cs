@@ -11,16 +11,19 @@ namespace TaxiRush2D
     public class TaxiController : MonoBehaviour
     {
         [Header("Driving Settings")]
-        [SerializeField] private float acceleration = 10f;
-        [SerializeField] private float maxSpeed = 8f;
-        [SerializeField] private float turnSpeed = 200f;
-        [SerializeField] private float driftFactor = 0.92f;
+        [SerializeField] private float acceleration = 22f;
+        [SerializeField] private float reverseAcceleration = 14f;
+        [SerializeField] private float maxSpeed = 10f;
+        [SerializeField] private float maxReverseSpeed = 4.5f;
+        [SerializeField] private float turnSpeed = 220f;
+        [SerializeField] private float driftFactor = 0.72f;
+        [SerializeField] private float coastDrag = 4.5f;
 
         [Header("Nitro Boost")]
-        [SerializeField] private float nitroMultiplier = 1.6f;
+        [SerializeField] private float nitroMultiplier = 1.55f;
         [SerializeField] private float maxNitro = 100f;
-        [SerializeField] private float nitroDrainRate = 25f;
-        [SerializeField] private float nitroRechargeRate = 12f;
+        [SerializeField] private float nitroDrainRate = 28f;
+        [SerializeField] private float nitroRechargeRate = 14f;
 
         private Rigidbody2D rb;
         private float currentNitro;
@@ -37,6 +40,7 @@ namespace TaxiRush2D
         {
             rb = GetComponent<Rigidbody2D>();
             rb.gravityScale = 0f;
+            rb.angularDamping = 6f;
             currentNitro = maxNitro;
         }
 
@@ -67,79 +71,67 @@ namespace TaxiRush2D
         {
             float previousNitro = currentNitro;
 
-            // Determine whether Nitro is actively boosting.
             bool isNitroActive = nitroInput
                                 && currentNitro > 0f
                                 && moveInput > 0f;
 
-            // Apply acceleration and Nitro multiplier.
-            float currentAcceleration = acceleration;
-
             if (isNitroActive)
             {
-                currentAcceleration *= nitroMultiplier;
-                currentNitro = Mathf.Max(
-                    0f,
-                    currentNitro - nitroDrainRate * Time.fixedDeltaTime
-                );
+                currentNitro = Mathf.Max(0f, currentNitro - nitroDrainRate * Time.fixedDeltaTime);
             }
             else
             {
-                currentNitro = Mathf.Min(
-                    maxNitro,
-                    currentNitro + nitroRechargeRate * Time.fixedDeltaTime
-                );
+                currentNitro = Mathf.Min(maxNitro, currentNitro + nitroRechargeRate * Time.fixedDeltaTime);
             }
 
-            // Notify listeners about Nitro changes.
             NotifyNitroChanged(previousNitro);
 
-            // Accelerate forward or reverse.
-            Vector2 forwardDirection = transform.up;
+            Vector2 forward = transform.up;
+            float forwardSpeed = Vector2.Dot(rb.linearVelocity, forward);
 
-            if (moveInput != 0f)
+            // Responsive arcade acceleration, braking, and coasting stop
+            if (Mathf.Abs(moveInput) > 0.05f)
             {
-                rb.AddForce(
-                    forwardDirection * moveInput * currentAcceleration,
-                    ForceMode2D.Force
-                );
+                rb.linearDamping = 0.8f;
+                float accel = moveInput > 0f ? acceleration : reverseAcceleration;
+                if (isNitroActive) accel *= nitroMultiplier;
+
+                // Extra braking power when pressing opposite direction
+                if ((moveInput > 0f && forwardSpeed < -0.2f) || (moveInput < 0f && forwardSpeed > 0.2f))
+                {
+                    accel *= 2.2f;
+                }
+
+                rb.AddForce(forward * (moveInput * accel), ForceMode2D.Force);
+            }
+            else
+            {
+                rb.linearDamping = coastDrag;
+                if (rb.linearVelocity.sqrMagnitude < 0.04f)
+                {
+                    rb.linearVelocity = Vector2.zero;
+                }
             }
 
-            // Limit the taxi's maximum speed.
-            float currentMaxSpeed = isNitroActive
-                ? maxSpeed * nitroMultiplier
-                : maxSpeed;
+            // Clamp forward & reverse speed cleanly
+            float activeMaxFwd = isNitroActive ? maxSpeed * nitroMultiplier : maxSpeed;
+            forwardSpeed = Vector2.Dot(rb.linearVelocity, forward);
+            float clampedForward = Mathf.Clamp(forwardSpeed, -maxReverseSpeed, activeMaxFwd);
 
-            if (rb.linearVelocity.magnitude > currentMaxSpeed)
+            // Tight arcade lateral grip (reduces ice-skating drift)
+            Vector2 right = transform.right;
+            float lateralSpeed = Vector2.Dot(rb.linearVelocity, right) * driftFactor;
+            rb.linearVelocity = forward * clampedForward + right * lateralSpeed;
+
+            // Crisp arcade steering (works smoothly even at low speeds)
+            float speed = rb.linearVelocity.magnitude;
+            if (speed > 0.15f && Mathf.Abs(steerInput) > 0.05f)
             {
-                rb.linearVelocity =
-                    rb.linearVelocity.normalized * currentMaxSpeed;
+                float steerFactor = Mathf.Clamp(speed / 3f, 0.45f, 1f);
+                float directionFactor = forwardSpeed < -0.1f ? -1f : 1f;
+                float rotationAmount = -steerInput * turnSpeed * steerFactor * directionFactor * Time.fixedDeltaTime;
+                rb.MoveRotation(rb.rotation + rotationAmount);
             }
-
-            // Apply steering based on current speed.
-            float speedFactor = Mathf.Clamp01(
-                rb.linearVelocity.magnitude / maxSpeed
-            );
-
-            float directionFactor = moveInput < 0f ? -1f : 1f;
-
-            float rotationAmount = -steerInput
-                                * turnSpeed
-                                * speedFactor
-                                * directionFactor
-                                * Time.fixedDeltaTime;
-
-            rb.MoveRotation(rb.rotation + rotationAmount);
-
-            // Reduce sideways sliding while preserving forward movement.
-            Vector2 forwardVelocity = transform.up
-                * Vector2.Dot(rb.linearVelocity, transform.up);
-
-            Vector2 lateralVelocity = transform.right
-                * Vector2.Dot(rb.linearVelocity, transform.right);
-
-            rb.linearVelocity = forwardVelocity
-                                + lateralVelocity * driftFactor;
         }
 
         public void AddNitro(float amount)
