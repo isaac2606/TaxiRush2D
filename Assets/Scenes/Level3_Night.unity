@@ -3124,6 +3124,110 @@ MonoBehaviour:
   damageCooldown: 1.25
   sirenClip: {fileID: 0}
   sirenInterval: 3
+--- !u!1001 &513238838
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 5513606857659030664, guid: 37e7d93cd2baaf84a9194d4bca04816e, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5513606857659030664, guid: 37e7d93cd2baaf84a9194d4bca04816e, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5513606857659030664, guid: 37e7d93cd2baaf84a9194d4bca04816e, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5513606857659030664, guid: 37e7d93cd2baaf84a9194d4bca04816e, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 5513606857659030664, guid: 37e7d93cd2baaf84a9194d4bca04816e, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5513606857659030664, guid: 37e7d93cd2baaf84a9194d4bca04816e, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5513606857659030664, guid: 37e7d93cd2baaf84a9194d4bca04816e, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5513606857659030664, guid: 37e7d93cd2baaf84a9194d4bca04816e, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5513606857659030664, guid: 37e7d93cd2baaf84a9194d4bca04816e, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5513606857659030664, guid: 37e7d93cd2baaf84a9194d4bca04816e, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7982255981829513738, guid: 37e7d93cd2baaf84a9194d4bca04816e, type: 3}
+      propertyPath: baseFareReward
+      value: 120
+      objectReference: {fileID: 0}
+    - target: {fileID: 7982255981829513738, guid: 37e7d93cd2baaf84a9194d4bca04816e, type: 3}
+      propertyPath: pickupPoints.Array.size
+      value: 3
+      objectReference: {fileID: 0}
+    - target: {fileID: 7982255981829513738, guid: 37e7d93cd2baaf84a9194d4bca04816e, type: 3}
+      propertyPath: dropOffPoints.Array.size
+      value: 3
+      objectReference: {fileID: 0}
+    - target: {fileID: 7982255981829513738, guid: 37e7d93cd2baaf84a9194d4bca04816e, type: 3}
+      propertyPath: 'pickupPoints.Array.data[0]'
+      value: 
+      objectReference: {fileID: 1000055}
+    - target: {fileID: 7982255981829513738, guid: 37e7d93cd2baaf84a9194d4bca04816e, type: 3}
+      propertyPath: 'pickupPoints.Array.data[1]'
+      value: 
+      objectReference: {fileID: 1000053}
+    - target: {fileID: 7982255981829513738, guid: 37e7d93cd2baaf84a9194d4bca04816e, type: 3}
+      propertyPath: 'pickupPoints.Array.data[2]'
+      value: 
+      objectReference: {fileID: 1000057}
+    - target: {fileID: 7982255981829513738, guid: 37e7d93cd2baaf84a9194d4bca04816e, type: 3}
+      propertyPath: 'dropOffPoints.Array.data[0]'
+      value: 
+      objectReference: {fileID: 1000059}
+    - target: {fileID: 7982255981829513738, guid: 37e7d93cd2baaf84a9194d4bca04816e, type: 3}
+      propertyPath: 'dropOffPoints.Array.data[1]'
+      value: 
+      objectReference: {fileID: 1000061}
+    - target: {fileID: 7982255981829513738, guid: 37e7d93cd2baaf84a9194d4bca04816e, type: 3}
+      propertyPath: 'dropOffPoints.Array.data[2]'
+      value: 
+      objectReference: {fileID: 1000063}
+    - target: {fileID: 8858461131369318888, guid: 37e7d93cd2baaf84a9194d4bca04816e, type: 3}
+      propertyPath: m_Name
+      value: PassengerManager
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 37e7d93cd2baaf84a9194d4bca04816e, type: 3}
+--- !u!114 &513238839 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 7982255981829513738, guid: 37e7d93cd2baaf84a9194d4bca04816e, type: 3}
+  m_PrefabInstance: {fileID: 513238838}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: aac34bae92876974f9823fee763174f2, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TaxiRush2D.PassengerManager
 --- !u!1 &519420028
 GameObject:
   m_ObjectHideFlags: 0
@@ -3135,6 +3239,7 @@ GameObject:
   - component: {fileID: 519420032}
   - component: {fileID: 519420031}
   - component: {fileID: 519420029}
+  - component: {fileID: 519420033}
   m_Layer: 0
   m_Name: Main Camera
   m_TagString: MainCamera
@@ -3216,6 +3321,21 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &519420033
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 519420028}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ab29102a2352847b4bb70bf85e103b16, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TaxiRush2D.CameraFollow
+  target: {fileID: 806609651}
+  smoothSpeed: 5
+  offset: {x: 0, y: 0, z: -10}
 --- !u!1 &662243708
 GameObject:
   m_ObjectHideFlags: 0
@@ -3281,6 +3401,68 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1001 &806609650
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 5096367288655773152, guid: 3ddf51d1a55654af0a16b9ce6b4ab034, type: 3}
+      propertyPath: m_Name
+      value: PlayerTaxi
+      objectReference: {fileID: 0}
+    - target: {fileID: 8932790124513651851, guid: 3ddf51d1a55654af0a16b9ce6b4ab034, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8932790124513651851, guid: 3ddf51d1a55654af0a16b9ce6b4ab034, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: -10
+      objectReference: {fileID: 0}
+    - target: {fileID: 8932790124513651851, guid: 3ddf51d1a55654af0a16b9ce6b4ab034, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8932790124513651851, guid: 3ddf51d1a55654af0a16b9ce6b4ab034, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 8932790124513651851, guid: 3ddf51d1a55654af0a16b9ce6b4ab034, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8932790124513651851, guid: 3ddf51d1a55654af0a16b9ce6b4ab034, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8932790124513651851, guid: 3ddf51d1a55654af0a16b9ce6b4ab034, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8932790124513651851, guid: 3ddf51d1a55654af0a16b9ce6b4ab034, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8932790124513651851, guid: 3ddf51d1a55654af0a16b9ce6b4ab034, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8932790124513651851, guid: 3ddf51d1a55654af0a16b9ce6b4ab034, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 3ddf51d1a55654af0a16b9ce6b4ab034, type: 3}
+--- !u!4 &806609651 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 8932790124513651851, guid: 3ddf51d1a55654af0a16b9ce6b4ab034, type: 3}
+  m_PrefabInstance: {fileID: 806609650}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1 &1184985590
 GameObject:
   m_ObjectHideFlags: 0
@@ -3310,8 +3492,11 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 3120c7146f3ac0a40a03d76087d60c2e, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::TaxiRush2D.GameManager
+  levelNumber: 3
   levelDurationSeconds: 90
-  targetFareQuota: 300
+  targetFareQuota: 500
+  maxComboMultiplier: 5
+  fastDeliveryTimeBonus: 4
 --- !u!4 &1184985592
 Transform:
   m_ObjectHideFlags: 0
@@ -3327,6 +3512,71 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1001 &1190895768
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 5561523289645742954, guid: 308eaa9a0e49e0e49b5e0f05a36a4dd0, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5561523289645742954, guid: 308eaa9a0e49e0e49b5e0f05a36a4dd0, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5561523289645742954, guid: 308eaa9a0e49e0e49b5e0f05a36a4dd0, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5561523289645742954, guid: 308eaa9a0e49e0e49b5e0f05a36a4dd0, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 5561523289645742954, guid: 308eaa9a0e49e0e49b5e0f05a36a4dd0, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5561523289645742954, guid: 308eaa9a0e49e0e49b5e0f05a36a4dd0, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5561523289645742954, guid: 308eaa9a0e49e0e49b5e0f05a36a4dd0, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5561523289645742954, guid: 308eaa9a0e49e0e49b5e0f05a36a4dd0, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5561523289645742954, guid: 308eaa9a0e49e0e49b5e0f05a36a4dd0, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5561523289645742954, guid: 308eaa9a0e49e0e49b5e0f05a36a4dd0, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8005576805697527058, guid: 308eaa9a0e49e0e49b5e0f05a36a4dd0, type: 3}
+      propertyPath: playerTransform
+      value: 
+      objectReference: {fileID: 806609651}
+    - target: {fileID: 8005576805697527058, guid: 308eaa9a0e49e0e49b5e0f05a36a4dd0, type: 3}
+      propertyPath: passengerManager
+      value: 
+      objectReference: {fileID: 513238839}
+    - target: {fileID: 8800030736648203303, guid: 308eaa9a0e49e0e49b5e0f05a36a4dd0, type: 3}
+      propertyPath: m_Name
+      value: ObjectiveArrow
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 308eaa9a0e49e0e49b5e0f05a36a4dd0, type: 3}
 --- !u!1 &1200813625
 GameObject:
   m_ObjectHideFlags: 0
@@ -3733,3 +3983,6 @@ SceneRoots:
   - {fileID: 662243710}
   - {fileID: 1512504678}
   - {fileID: 2103414182}
+  - {fileID: 806609650}
+  - {fileID: 513238838}
+  - {fileID: 1190895768}
