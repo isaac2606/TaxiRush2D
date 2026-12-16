@@ -67,11 +67,16 @@ namespace TaxiRush2D
 
         private void CreateRadarMarkers()
         {
+            int minimapLayer = LayerMask.NameToLayer("MinimapOnly");
             Sprite dotSprite = CreateCircleSprite(32);
 
             if (playerTransform != null)
             {
                 GameObject pObj = new GameObject("MinimapPlayerMarker");
+                if (minimapLayer != -1)
+                {
+                    pObj.layer = minimapLayer;
+                }
                 SpriteRenderer sr = pObj.AddComponent<SpriteRenderer>();
                 sr.sprite = dotSprite;
                 sr.color = new Color(1f, 0.86f, 0.12f, 1f); // Bright taxi yellow
@@ -81,6 +86,10 @@ namespace TaxiRush2D
             }
 
             GameObject tObj = new GameObject("MinimapTargetMarker");
+            if (minimapLayer != -1)
+            {
+                tObj.layer = minimapLayer;
+            }
             targetMarkerRenderer = tObj.AddComponent<SpriteRenderer>();
             targetMarkerRenderer.sprite = dotSprite;
             targetMarkerRenderer.color = new Color(0.18f, 0.95f, 0.45f, 1f); // Bright green pickup

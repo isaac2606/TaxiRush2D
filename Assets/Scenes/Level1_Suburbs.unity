@@ -2336,7 +2336,7 @@ Camera:
   m_Depth: -1
   m_CullingMask:
     serializedVersion: 2
-    m_Bits: 4294967295
+    m_Bits: 55
   m_RenderingPath: -1
   m_TargetTexture: {fileID: 0}
   m_TargetDisplay: 0
@@ -2962,6 +2962,14 @@ PrefabInstance:
       value: 
       objectReference: {fileID: 2180264, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
     - target: {fileID: 3010200054124543116, guid: 9b10ad8cd74a87346ae969c4ca5a3111, type: 3}
+      propertyPath: m_fontColor32.rgba
+      value: 4281915135
+      objectReference: {fileID: 0}
+    - target: {fileID: 3010200054124543116, guid: 9b10ad8cd74a87346ae969c4ca5a3111, type: 3}
+      propertyPath: m_TextStyleHashCode
+      value: -1183493901
+      objectReference: {fileID: 0}
+    - target: {fileID: 3010200054124543116, guid: 9b10ad8cd74a87346ae969c4ca5a3111, type: 3}
       propertyPath: m_ActiveFontFeatures.Array.size
       value: 0
       objectReference: {fileID: 0}
@@ -2978,6 +2986,10 @@ PrefabInstance:
       value: 
       objectReference: {fileID: 2180264, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
     - target: {fileID: 3088778322686944706, guid: 9b10ad8cd74a87346ae969c4ca5a3111, type: 3}
+      propertyPath: m_TextStyleHashCode
+      value: -1183493901
+      objectReference: {fileID: 0}
+    - target: {fileID: 3088778322686944706, guid: 9b10ad8cd74a87346ae969c4ca5a3111, type: 3}
       propertyPath: m_ActiveFontFeatures.Array.size
       value: 0
       objectReference: {fileID: 0}
@@ -2993,6 +3005,10 @@ PrefabInstance:
       propertyPath: m_sharedMaterial
       value: 
       objectReference: {fileID: 2180264, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
+    - target: {fileID: 3516626601141881548, guid: 9b10ad8cd74a87346ae969c4ca5a3111, type: 3}
+      propertyPath: m_TextStyleHashCode
+      value: -1183493901
+      objectReference: {fileID: 0}
     - target: {fileID: 3516626601141881548, guid: 9b10ad8cd74a87346ae969c4ca5a3111, type: 3}
       propertyPath: m_ActiveFontFeatures.Array.size
       value: 0
@@ -3014,6 +3030,10 @@ PrefabInstance:
       value: 
       objectReference: {fileID: 2180264, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
     - target: {fileID: 4615872838466144097, guid: 9b10ad8cd74a87346ae969c4ca5a3111, type: 3}
+      propertyPath: m_TextStyleHashCode
+      value: -1183493901
+      objectReference: {fileID: 0}
+    - target: {fileID: 4615872838466144097, guid: 9b10ad8cd74a87346ae969c4ca5a3111, type: 3}
       propertyPath: m_ActiveFontFeatures.Array.size
       value: 0
       objectReference: {fileID: 0}
@@ -3030,8 +3050,16 @@ PrefabInstance:
       value: 
       objectReference: {fileID: 2180264, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
     - target: {fileID: 5007525708343616667, guid: 9b10ad8cd74a87346ae969c4ca5a3111, type: 3}
+      propertyPath: m_TextStyleHashCode
+      value: -1183493901
+      objectReference: {fileID: 0}
+    - target: {fileID: 5007525708343616667, guid: 9b10ad8cd74a87346ae969c4ca5a3111, type: 3}
       propertyPath: m_ActiveFontFeatures.Array.size
       value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5833641049559733123, guid: 9b10ad8cd74a87346ae969c4ca5a3111, type: 3}
+      propertyPath: m_AdditionalShaderChannelsFlag
+      value: 25
       objectReference: {fileID: 0}
     - target: {fileID: 6326415592303857019, guid: 9b10ad8cd74a87346ae969c4ca5a3111, type: 3}
       propertyPath: m_fontAsset
@@ -3045,6 +3073,10 @@ PrefabInstance:
       propertyPath: m_sharedMaterial
       value: 
       objectReference: {fileID: 2180264, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
+    - target: {fileID: 6326415592303857019, guid: 9b10ad8cd74a87346ae969c4ca5a3111, type: 3}
+      propertyPath: m_TextStyleHashCode
+      value: -1183493901
+      objectReference: {fileID: 0}
     - target: {fileID: 6326415592303857019, guid: 9b10ad8cd74a87346ae969c4ca5a3111, type: 3}
       propertyPath: m_ActiveFontFeatures.Array.size
       value: 0
@@ -3141,6 +3173,10 @@ PrefabInstance:
       propertyPath: m_sharedMaterial
       value: 
       objectReference: {fileID: 2180264, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
+    - target: {fileID: 6919013075992281039, guid: 9b10ad8cd74a87346ae969c4ca5a3111, type: 3}
+      propertyPath: m_TextStyleHashCode
+      value: -1183493901
+      objectReference: {fileID: 0}
     - target: {fileID: 6919013075992281039, guid: 9b10ad8cd74a87346ae969c4ca5a3111, type: 3}
       propertyPath: m_ActiveFontFeatures.Array.size
       value: 0
@@ -19428,6 +19464,10 @@ PrefabInstance:
       propertyPath: m_Name
       value: MinimapCamera
       objectReference: {fileID: 0}
+    - target: {fileID: 5775466506729593015, guid: 536b9d1af23724b45b2363806a058d61, type: 3}
+      propertyPath: m_IsActive
+      value: 1
+      objectReference: {fileID: 0}
     - target: {fileID: 7728871746795355573, guid: 536b9d1af23724b45b2363806a058d61, type: 3}
       propertyPath: m_LocalPosition.x
       value: 0
@@ -19595,7 +19635,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 6451591253950602940, guid: 3ddf51d1a55654af0a16b9ce6b4ab034, type: 3}
       propertyPath: m_SortingOrder
-      value: 3
+      value: 7
       objectReference: {fileID: 0}
     - target: {fileID: 8932790124513651851, guid: 3ddf51d1a55654af0a16b9ce6b4ab034, type: 3}
       propertyPath: m_LocalPosition.x
