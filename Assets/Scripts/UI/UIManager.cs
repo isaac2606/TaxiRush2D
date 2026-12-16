@@ -404,8 +404,9 @@ namespace TaxiRush2D
             SceneFlowManager.UpdateCursorState(true);
 
             int levelNum = GetCurrentLevelNumber();
-            int stars = SaveManager.Instance != null
-                ? SaveManager.Instance.RecordLevelWin(levelNum, lastFare, lastQuota)
+            SaveManager saveMgr = SaveManager.EnsureInstance();
+            int stars = saveMgr != null
+                ? saveMgr.RecordLevelWin(levelNum, lastFare, lastQuota)
                 : 1;
 
             if (winSummaryText != null)

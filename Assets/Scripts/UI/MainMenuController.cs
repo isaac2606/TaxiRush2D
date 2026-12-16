@@ -33,6 +33,8 @@ namespace TaxiRush2D
         private void Start()
         {
             Time.timeScale = 1f;
+            SaveManager.EnsureInstance();
+            SceneFlowManager.UpdateCursorState(true);
             if (controlsPanel != null) controlsPanel.SetActive(false);
             if (resetFeedbackText != null) resetFeedbackText.gameObject.SetActive(false);
             AudioManager.Instance?.PlayMenuBGM();

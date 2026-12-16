@@ -13,8 +13,11 @@ namespace TaxiRush2D
         [SerializeField] private float maxHealth = 100f;
 
         [Header("Crash Settings")]
-        [SerializeField] private float minCrashSpeed = 2.5f;
-        [SerializeField] private float damagePerSpeedUnit = 5f;
+        [SerializeField] private float minCrashSpeed = 3.2f;
+        [SerializeField] private float damagePerSpeedUnit = 2.2f;
+        [SerializeField] private float crashCooldownSeconds = 0.45f;
+
+        private float lastCrashTime = -10f;
 
         public float CurrentHealth { get; private set; }
         public float HealthNormalized => maxHealth > 0f ? CurrentHealth / maxHealth : 0f;
@@ -62,7 +65,7 @@ namespace TaxiRush2D
 
         private void OnCollisionEnter2D(Collision2D collision)
         {
-            if (CurrentHealth <= 0f)
+            if (CurrentHealth <= 0f || Time.time - lastCrashTime < crashCooldownSeconds)
             {
                 return;
             }
@@ -74,7 +77,8 @@ namespace TaxiRush2D
                 return;
             }
 
-            float damage = impactSpeed * damagePerSpeedUnit;
+            lastCrashTime = Time.time;
+            float damage = Mathf.Min(28f, impactSpeed * damagePerSpeedUnit);
 
             TakeDamage(damage);
 

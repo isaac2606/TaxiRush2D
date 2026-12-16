@@ -10,6 +10,20 @@ namespace TaxiRush2D
     {
         public static SaveManager Instance { get; private set; }
 
+        public static SaveManager EnsureInstance()
+        {
+            if (Instance == null)
+            {
+                Instance = FindFirstObjectByType<SaveManager>();
+                if (Instance == null)
+                {
+                    GameObject go = new GameObject("SaveManager");
+                    Instance = go.AddComponent<SaveManager>();
+                }
+            }
+            return Instance;
+        }
+
         private const string UnlockedLevelKey = "TaxiRush2D_UnlockedLevel";
         private const string BestFarePrefix = "TaxiRush2D_BestFare_L";
         private const string BestStarsPrefix = "TaxiRush2D_BestStars_L";

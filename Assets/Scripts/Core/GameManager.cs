@@ -46,6 +46,7 @@ namespace TaxiRush2D
             }
 
             Instance = this;
+            Time.timeScale = 1f;
             SyncLevelNumberFromScene();
 
             TimeRemaining = levelDurationSeconds;
