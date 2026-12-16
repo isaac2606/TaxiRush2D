@@ -46,6 +46,23 @@ namespace TaxiRush2D
             return PlayerPrefs.GetInt(BestStarsPrefix + levelNumber, 0);
         }
 
+        public int GetTotalStars()
+        {
+            int total = 0;
+            for (int i = 1; i <= 3; i++)
+            {
+                total += GetBestStars(i);
+            }
+            return total;
+        }
+
+        public int GetMaxPossibleStars() => 9;
+
+        public bool HasAnyProgress()
+        {
+            return GetHighestUnlockedLevel() > 1 || GetTotalStars() > 0 || GetBestFare(1) > 0;
+        }
+
         /// <summary>
         /// Calculates 1-3 stars from fare vs quota, saves best score/stars, and unlocks the next level.
         /// 1 Star = reached quota, 2 Stars = >= 125% quota, 3 Stars = >= 150% quota.
