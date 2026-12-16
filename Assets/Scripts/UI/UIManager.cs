@@ -47,6 +47,8 @@ namespace TaxiRush2D
                 return;
             }
             Instance = this;
+            Canvas canvas = GetComponent<Canvas>();
+            if (canvas != null) canvas.enabled = true;
         }
 
         private void Start()
@@ -72,6 +74,7 @@ namespace TaxiRush2D
                 rect.anchoredPosition = new Vector2(0f, 92f);
                 rect.sizeDelta = new Vector2(540f, 64f);
                 TextMeshProUGUI tmp = summaryObj.GetComponent<TextMeshProUGUI>();
+                if (tmp.font == null && timerText != null) tmp.font = timerText.font;
                 tmp.fontSize = 26;
                 tmp.alignment = TextAlignmentOptions.Center;
                 tmp.color = Color.white;
@@ -90,6 +93,7 @@ namespace TaxiRush2D
                 rect.anchoredPosition = new Vector2(0f, 4f);
                 rect.sizeDelta = new Vector2(0f, 24f);
                 TextMeshProUGUI tmp = lblObj.GetComponent<TextMeshProUGUI>();
+                if (tmp.font == null && timerText != null) tmp.font = timerText.font;
                 tmp.text = "CITY RADAR";
                 tmp.fontSize = 16;
                 tmp.alignment = TextAlignmentOptions.Center;
@@ -100,6 +104,7 @@ namespace TaxiRush2D
         private void OnDestroy()
         {
             UnbindEvents();
+            if (Instance == this) Instance = null;
         }
 
         private void BindEvents()
@@ -223,6 +228,7 @@ namespace TaxiRush2D
         public void ShowWinScreen()
         {
             Time.timeScale = 0f;
+            SceneFlowManager.UpdateCursorState(true);
 
             int levelNum = GetCurrentLevelNumber();
             int stars = SaveManager.Instance != null
@@ -252,6 +258,7 @@ namespace TaxiRush2D
         public void ShowGameOverScreen(string reason)
         {
             Time.timeScale = 0f;
+            SceneFlowManager.UpdateCursorState(true);
             if (gameOverReasonText != null) gameOverReasonText.text = reason;
             if (gameOverPanel != null) gameOverPanel.SetActive(true);
         }

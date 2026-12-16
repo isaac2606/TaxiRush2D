@@ -37,7 +37,31 @@ namespace TaxiRush2D
 
         private void Start()
         {
-            PlaySceneBGM(SceneManager.GetActiveScene().name);
+            string activeScene = SceneManager.GetActiveScene().name;
+            PlaySceneBGM(activeScene);
+            UpdateCursorState(activeScene == mainMenuScene || IsPaused);
+        }
+
+        private void OnEnable()
+        {
+            SceneManager.sceneLoaded += OnSceneLoaded;
+        }
+
+        private void OnDisable()
+        {
+            SceneManager.sceneLoaded -= OnSceneLoaded;
+        }
+
+        private void OnSceneLoaded(Scene scene, LoadSceneMode mode)
+        {
+            PlaySceneBGM(scene.name);
+            UpdateCursorState(scene.name == mainMenuScene || IsPaused);
+        }
+
+        public static void UpdateCursorState(bool showCursor)
+        {
+            Cursor.visible = showCursor;
+            Cursor.lockState = CursorLockMode.None;
         }
 
         private void PlaySceneBGM(string sceneName)
@@ -138,6 +162,7 @@ namespace TaxiRush2D
         {
             IsPaused = paused;
             Time.timeScale = paused ? 0f : 1f;
+            UpdateCursorState(SceneManager.GetActiveScene().name == mainMenuScene || paused);
 
             if (UIManager.Instance != null)
             {

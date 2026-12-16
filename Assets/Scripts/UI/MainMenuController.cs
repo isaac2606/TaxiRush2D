@@ -20,6 +20,9 @@ namespace TaxiRush2D
         [SerializeField] private TMP_Text resetFeedbackText;
         [SerializeField] private TMP_Text totalStarsText;
 
+        private bool _confirmingReset;
+        private float _resetConfirmExpiry;
+
         private static readonly string[] LevelNames =
         {
             "Level 1: Morning Suburbs",
@@ -91,6 +94,20 @@ namespace TaxiRush2D
         public void OnResetProgressClicked()
         {
             AudioManager.Instance?.PlayButtonClick();
+
+            if (!_confirmingReset || Time.unscaledTime > _resetConfirmExpiry)
+            {
+                _confirmingReset = true;
+                _resetConfirmExpiry = Time.unscaledTime + 4f;
+                if (resetFeedbackText != null)
+                {
+                    resetFeedbackText.text = "Click Reset Save again within 4s to confirm!";
+                    resetFeedbackText.gameObject.SetActive(true);
+                }
+                return;
+            }
+
+            _confirmingReset = false;
             SaveManager.Instance?.ResetAllProgress();
             RefreshLevelSelectUI();
 
