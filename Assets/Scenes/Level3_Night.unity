@@ -3493,8 +3493,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::TaxiRush2D.GameManager
   levelNumber: 3
-  levelDurationSeconds: 90
-  targetFareQuota: 500
+  levelDurationSeconds: 120
+  targetFareQuota: 350
   maxComboMultiplier: 5
   fastDeliveryTimeBonus: 4
 --- !u!4 &1184985592
