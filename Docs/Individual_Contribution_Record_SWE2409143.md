@@ -26,11 +26,11 @@
 | :--- | :--- | :---: | :--- |
 | Starter Unity 2D project, Build Settings (4 scenes), `.gitignore`, and C# event contracts | `ProjectSettings/EditorBuildSettings.asset`, `Assets/Scenes/*.unity`, `README.md`, `Docs/` | Done | Commits `f17421a`, `87b7954`, `7b5ff5b` |
 | Main Menu & Level Select UI with lock/star display and custom twilight artwork | `Assets/Scenes/MainMenu.unity`, `Assets/Scripts/UI/MainMenuController.cs`, `Assets/Art/UI/MainMenuBackground.jpg` | Done | Commits `7750bd7`, `148fa6f`, `cd0465a`, `6484ceb`, `97edf13` |
-| Reusable In-Game HUD, low-time warning, dynamic HP bar colors, and Pause/Win/Game Over panels | `Assets/Prefabs/HUDCanvas.prefab`, `Assets/Scripts/UI/UIManager.cs` | Done | Commits `52066a9`, `906288b`, `e1dce4b`, `e7034bc`, `7d44157` |
-| Scene navigation, `Esc` pause/resume, automatic per-scene BGM & UI click SFX | `Assets/Scripts/UI/SceneFlowManager.cs` | Done | Commits `2fb4682`, `6739209` |
-| Persistent level unlock & 1–3 Star rating system (`PlayerPrefs`) | `Assets/Scripts/UI/SaveManager.cs` | Done | Commits `87b7954`, `e1dce4b`, `6739209` |
+| Reusable In-Game HUD, low-time warning, dynamic HP bar colors, objective status, off-screen arrow, `KM/H` speedometer, and Pause/Win/Game Over panels | `Assets/Prefabs/HUDCanvas.prefab`, `Assets/Scripts/UI/UIManager.cs` | Done | Commits `52066a9`, `906288b`, `e1dce4b`, `e7034bc`, `7d44157`, `14fdc39` |
+| Scene navigation, `Esc` pause/resume, cursor visibility management, automatic per-scene BGM & UI click SFX | `Assets/Scripts/UI/SceneFlowManager.cs` | Done | Commits `2fb4682`, `6739209`, `8af34cd` |
+| Persistent level unlock, 2-click Reset Save confirmation & 1–3 Star rating system (`PlayerPrefs`) | `Assets/Scripts/UI/SaveManager.cs`, `Assets/Scripts/UI/MainMenuController.cs` | Done | Commits `87b7954`, `e1dce4b`, `6739209`, `8af34cd` |
 | Live 2D Minimap camera with north-up lock & yellow/green/cyan radar markers | `Assets/Prefabs/MinimapCamera.prefab`, `Assets/Scripts/UI/MinimapController.cs`, `Assets/Art/UI/MinimapRenderTexture.renderTexture` | Done | Commits `7750bd7`, `4b549c9`, `07944f4` |
-| Upgraded 4x HD transparent top-down vehicle sprites & integrated 4 branches into `main` | `Assets/Art/Sprites/Cars/*.png`, `Level1_Suburbs.unity`, `Level3_Night.unity` | Done | Commits `e33ca39`, `91afff0`, `857282c`, `07944f4` |
+| Upgraded 4x HD transparent top-down vehicle sprites, widened Level 1–3 camera `orthographicSize` (`11.5`), & integrated branches into `main` | `Assets/Art/Sprites/Cars/*.png`, `Level1_Suburbs.unity`, `Level2_Downtown.unity`, `Level3_Night.unity` | Done | Commits `e33ca39`, `91afff0`, `857282c`, `07944f4`, `24add00` |
 
 *(Attach 2–4 dated Unity Editor / Play Mode screenshots of `MainMenu.unity`, `HUDCanvas.prefab`, and `Level1_Suburbs` Minimap here before exporting to PDF.)*
 
