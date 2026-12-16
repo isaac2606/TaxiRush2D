@@ -26,6 +26,20 @@ namespace TaxiRush2D
         private Collider2D ownCollider;
         private float currentSpeed;
 
+        public int WaypointCount => waypoints != null ? waypoints.Length : 0;
+
+        public void SetStartingWaypointIndex(int index)
+        {
+            if (waypoints == null || waypoints.Length == 0) return;
+            currentIndex = ((index % waypoints.Length) + waypoints.Length) % waypoints.Length;
+            Transform wp = waypoints[currentIndex];
+            if (wp != null)
+            {
+                transform.position = wp.position;
+                if (rb != null) rb.position = wp.position;
+            }
+        }
+
         private void Awake()
         {
             rb = GetComponent<Rigidbody2D>();

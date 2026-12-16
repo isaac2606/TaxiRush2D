@@ -1,0 +1,242 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace TaxiRush2D
+{
+    /// <summary>
+    /// Populates active level scenes with extra looped traffic cars, walking sidewalk NPCs,
+    /// and a visible waiting passenger sprite at the active pickup zone.
+    /// </summary>
+    public class AmbientCityPopulator : MonoBehaviour
+    {
+        private PassengerManager passengerManager;
+        private GameObject waitingPassengerVisual;
+        private Texture2D personTexture;
+        private Sprite personSprite;
+
+        private readonly List<PedestrianAgent> pedestrians = new List<PedestrianAgent>();
+
+        private struct PedestrianAgent
+        {
+            public Transform Transform;
+            public Vector3 StartPos;
+            public Vector3 EndPos;
+            public float Speed;
+            public float Phase;
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        private static void OnAfterSceneLoad()
+        {
+            if (FindFirstObjectByType<GameManager>() == null) return;
+            if (FindFirstObjectByType<AmbientCityPopulator>() != null) return;
+
+            GameObject go = new GameObject("AmbientCityPopulator");
+            go.AddComponent<AmbientCityPopulator>();
+        }
+
+        private void Start()
+        {
+            passengerManager = FindFirstObjectByType<PassengerManager>();
+            personSprite = BuildTopDownPersonSprite();
+
+            PopulateExtraTraffic();
+            SpawnSidewalkPedestrians();
+            CreateWaitingPassengerVisual();
+        }
+
+        private void Update()
+        {
+            UpdatePedestrians();
+            UpdateWaitingPassenger();
+        }
+
+        private void PopulateExtraTraffic()
+        {
+            TrafficCarAI[] existingCars = FindObjectsByType<TrafficCarAI>(FindObjectsSortMode.None);
+            if (existingCars == null || existingCars.Length == 0) return;
+
+            int targetTotalCars = 8;
+            int spawned = 0;
+            int pass = 1;
+
+            while (existingCars.Length + spawned < targetTotalCars && pass <= 3)
+            {
+                for (int i = 0; i < existingCars.Length && existingCars.Length + spawned < targetTotalCars; i++)
+                {
+                    TrafficCarAI src = existingCars[i];
+                    if (src == null || src.WaypointCount < 2) continue;
+
+                    GameObject clone = Instantiate(src.gameObject, src.transform.parent);
+                    clone.name = $"{src.gameObject.name}_Extra_{pass}_{i}";
+                    TrafficCarAI ai = clone.GetComponent<TrafficCarAI>();
+                    if (ai != null)
+                    {
+                        int offset = Mathf.Max(1, (src.WaypointCount * pass) / 3);
+                        ai.SetStartingWaypointIndex(offset);
+                    }
+                    spawned++;
+                }
+                pass++;
+            }
+        }
+
+        private void SpawnSidewalkPedestrians()
+        {
+            GameObject container = new GameObject("SidewalkPedestrians");
+            List<Vector3> anchors = new List<Vector3>();
+
+            GameObject[] allObjects = FindObjectsByType<GameObject>(FindObjectsSortMode.None);
+            for (int i = 0; i < allObjects.Length; i++)
+            {
+                string n = allObjects[i].name;
+                if (n.Contains("Pickup") || n.Contains("DropOff"))
+                {
+                    if (allObjects[i].transform.childCount == 0)
+                    {
+                        anchors.Add(allObjects[i].transform.position);
+                    }
+                }
+            }
+
+            if (anchors.Count == 0)
+            {
+                anchors.Add(new Vector3(-12f, 6f, 0f));
+                anchors.Add(new Vector3(14f, -8f, 0f));
+                anchors.Add(new Vector3(-18f, -12f, 0f));
+                anchors.Add(new Vector3(18f, 10f, 0f));
+            }
+
+            Color[] jacketColors =
+            {
+                new Color(0.92f, 0.32f, 0.30f, 1f),
+                new Color(0.24f, 0.64f, 0.96f, 1f),
+                new Color(0.96f, 0.72f, 0.22f, 1f),
+                new Color(0.32f, 0.84f, 0.50f, 1f),
+                new Color(0.80f, 0.42f, 0.92f, 1f),
+                new Color(0.95f, 0.52f, 0.24f, 1f)
+            };
+
+            int count = Mathf.Min(14, Mathf.Max(8, anchors.Count * 2));
+            for (int i = 0; i < count; i++)
+            {
+                Vector3 basePos = anchors[i % anchors.Count];
+                Vector3 sideOffset = (i % 2 == 0) ? new Vector3(1.8f, 1.5f, 0f) : new Vector3(-1.8f, -1.5f, 0f);
+                Vector3 walkAxis = (i % 3 == 0) ? new Vector3(4.5f, 0f, 0f) : new Vector3(0f, 4.5f, 0f);
+
+                GameObject pedObj = new GameObject($"Pedestrian_{i + 1}");
+                pedObj.transform.SetParent(container.transform);
+                SpriteRenderer sr = pedObj.AddComponent<SpriteRenderer>();
+                sr.sprite = personSprite;
+                sr.color = jacketColors[i % jacketColors.Length];
+                sr.sortingOrder = 4;
+
+                Vector3 startPos = basePos + sideOffset - walkAxis * 0.5f;
+                Vector3 endPos = basePos + sideOffset + walkAxis * 0.5f;
+                pedObj.transform.position = startPos;
+                pedObj.transform.localScale = new Vector3(0.75f, 0.75f, 1f);
+
+                pedestrians.Add(new PedestrianAgent
+                {
+                    Transform = pedObj.transform,
+                    StartPos = startPos,
+                    EndPos = endPos,
+                    Speed = 0.25f + (i % 4) * 0.06f,
+                    Phase = i * 0.7f
+                });
+            }
+        }
+
+        private void UpdatePedestrians()
+        {
+            for (int i = 0; i < pedestrians.Count; i++)
+            {
+                PedestrianAgent ped = pedestrians[i];
+                if (ped.Transform == null) continue;
+
+                float t = Mathf.PingPong(Time.time * ped.Speed + ped.Phase, 1f);
+                Vector3 pos = Vector3.Lerp(ped.StartPos, ped.EndPos, t);
+                ped.Transform.position = pos;
+
+                bool forward = Mathf.FloorToInt(Time.time * ped.Speed + ped.Phase) % 2 == 0;
+                Vector3 dir = forward ? (ped.EndPos - ped.StartPos) : (ped.StartPos - ped.EndPos);
+                if (dir.sqrMagnitude > 0.001f)
+                {
+                    float angle = Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg - 90f;
+                    ped.Transform.rotation = Quaternion.Euler(0f, 0f, angle);
+                }
+            }
+        }
+
+        private void CreateWaitingPassengerVisual()
+        {
+            waitingPassengerVisual = new GameObject("WaitingPassengerVisual");
+            SpriteRenderer sr = waitingPassengerVisual.AddComponent<SpriteRenderer>();
+            sr.sprite = personSprite;
+            sr.color = new Color(1f, 0.88f, 0.20f, 1f);
+            sr.sortingOrder = 6;
+            waitingPassengerVisual.transform.localScale = new Vector3(1.1f, 1.1f, 1f);
+            waitingPassengerVisual.SetActive(false);
+        }
+
+        private void UpdateWaitingPassenger()
+        {
+            if (waitingPassengerVisual == null) return;
+            if (passengerManager == null) passengerManager = FindFirstObjectByType<PassengerManager>();
+
+            if (passengerManager == null || passengerManager.ActiveTarget == null || passengerManager.HasPassenger)
+            {
+                if (waitingPassengerVisual.activeSelf) waitingPassengerVisual.SetActive(false);
+                return;
+            }
+
+            if (!waitingPassengerVisual.activeSelf) waitingPassengerVisual.SetActive(true);
+            float bob = Mathf.Sin(Time.time * 6f) * 0.14f;
+            waitingPassengerVisual.transform.position = passengerManager.ActiveTarget.position + new Vector3(0.6f, 0.6f + bob, 0f);
+            waitingPassengerVisual.transform.rotation = Quaternion.Euler(0f, 0f, Mathf.Sin(Time.time * 5f) * 14f);
+        }
+
+        private Sprite BuildTopDownPersonSprite()
+        {
+            const int size = 32;
+            personTexture = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            personTexture.filterMode = FilterMode.Point;
+            Color[] pixels = new Color[size * size];
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = (x - 15.5f) / 16f;
+                    float dy = (y - 15.5f) / 16f;
+                    // Shoulders oval
+                    bool inBody = (dx * dx) / 0.36f + (dy * dy) / 0.18f <= 1f;
+                    // Head circle
+                    bool inHead = (dx * dx + dy * dy) <= 0.11f;
+                    if (inHead)
+                    {
+                        pixels[y * size + x] = new Color(0.96f, 0.80f, 0.66f, 1f);
+                    }
+                    else if (inBody)
+                    {
+                        pixels[y * size + x] = Color.white;
+                    }
+                    else
+                    {
+                        pixels[y * size + x] = Color.clear;
+                    }
+                }
+            }
+
+            personTexture.SetPixels(pixels);
+            personTexture.Apply();
+            return Sprite.Create(personTexture, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 32f);
+        }
+
+        private void OnDestroy()
+        {
+            if (personSprite != null) Destroy(personSprite);
+            if (personTexture != null) Destroy(personTexture);
+        }
+    }
+}
