@@ -22,6 +22,7 @@
 | 2026-12-13 | Yasmine Ben Daoud | Added three passenger pickup points and three drop-off points to Level 1 | Done | Commit `5c31a8d` (`Assets/Scenes/Level1_Suburbs.unity`, `PassengerPoints/`) |
 | 2026-12-16 | Yasmine Ben Daoud | Merged the latest changes from `main` into the player Level 1 feature branch | Done | Commit `83805d5` |
 | 2026-12-16 | Yasmine Ben Daoud | Fixed minimap radar marker visibility using the `MinimapOnly` layer and main camera culling mask | Done | Commit `03aebce` (`MinimapController.cs`, `ProjectSettings/TagManager.asset`, `Level1_Suburbs.unity`) |
+| 2026-12-17 | Yasmine Ben Daoud | Tuned taxi driving physics (acceleration, steering, drift and braking), expanded Level 1 traffic with two additional looping vehicles, and verified PatrolCar collision damage and camera shake (T08) | Done | `TaxiController.cs`, `Level1_Suburbs.unity`, `CarHealth.cs`, `CameraFollow.cs`; commits pending |
 | 2026-12-14 | Fares Maalej | Implemented PassengerManager.cs, ObjectiveArrow.cs, DowntownMapGenerator.cs, custom Downtown road tiles/palette, and initial Level2_Downtown.unity road grid | Done | Commits c26f6ab / 5f6745c |
 | 2026-12-16 | Fares Maalej | Implemented GameManager countdown timer, Win/Lose rules, Speed Combo Tip multiplier, bonus fare logic, zone ring and delivery popups | Done | Branch feature/maalej-clean |
 | 2026-12-16 | Fares Maalej | Completed Level2_Downtown.unity with passenger zones, traffic routes, hazards, pickups and scene setup | Done | Branch feature/maalej-clean |
