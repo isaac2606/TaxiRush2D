@@ -90177,6 +90177,10 @@ PrefabInstance:
       propertyPath: m_ActiveFontFeatures.Array.size
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 5833641049559733123, guid: 9b10ad8cd74a87346ae969c4ca5a3111, type: 3}
+      propertyPath: m_AdditionalShaderChannelsFlag
+      value: 25
+      objectReference: {fileID: 0}
     - target: {fileID: 6326415592303857019, guid: 9b10ad8cd74a87346ae969c4ca5a3111, type: 3}
       propertyPath: m_fontAsset
       value: 
@@ -93877,14 +93881,26 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 0}
     m_Modifications:
+    - target: {fileID: 1128561826113528704, guid: 3ddf51d1a55654af0a16b9ce6b4ab034, type: 3}
+      propertyPath: InitialModule.startSize.scalar
+      value: 0.7
+      objectReference: {fileID: 0}
+    - target: {fileID: 1128561826113528704, guid: 3ddf51d1a55654af0a16b9ce6b4ab034, type: 3}
+      propertyPath: InitialModule.startSpeed.scalar
+      value: 0.5
+      objectReference: {fileID: 0}
     - target: {fileID: 5096367288655773152, guid: 3ddf51d1a55654af0a16b9ce6b4ab034, type: 3}
       propertyPath: m_Name
       value: PlayerTaxi
       objectReference: {fileID: 0}
-    - target: {fileID: 6451591253950602940, guid: 3ddf51d1a55654af0a16b9ce6b4ab034, type: 3}
+    - target: {fileID: 5595017666619121580, guid: 3ddf51d1a55654af0a16b9ce6b4ab034, type: 3}
       propertyPath: m_SortingOrder
-      value: 3
+      value: 20
       objectReference: {fileID: 0}
+    - target: {fileID: 5595017666619121580, guid: 3ddf51d1a55654af0a16b9ce6b4ab034, type: 3}
+      propertyPath: m_Materials.Array.data[0]
+      value: 
+      objectReference: {fileID: 2100000, guid: 981da0bbe4c8248408d6fde8ef61ba33, type: 2}
     - target: {fileID: 8932790124513651851, guid: 3ddf51d1a55654af0a16b9ce6b4ab034, type: 3}
       propertyPath: m_LocalPosition.x
       value: -2.5
