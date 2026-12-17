@@ -1,5 +1,6 @@
 using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
@@ -69,10 +70,80 @@ namespace TaxiRush2D
             if (gameOverPanel != null) gameOverPanel.SetActive(false);
 
             EnsureOptionalHudLabels();
+            WireOverlayButtons();
             BindEvents();
             passengerManager = UnityCompat.FindFirst<PassengerManager>();
             mainCam = Camera.main;
             if (boundTaxi != null) boundTaxiRb = boundTaxi.GetComponent<Rigidbody2D>();
+        }
+
+        private void WireOverlayButtons()
+        {
+            if (EventSystem.current == null)
+            {
+                GameObject esObj = new GameObject("EventSystem", typeof(EventSystem), typeof(StandaloneInputModule));
+                DontDestroyOnLoad(esObj);
+            }
+
+            WirePanelButtons(pausePanel);
+            WirePanelButtons(winPanel);
+            WirePanelButtons(gameOverPanel);
+        }
+
+        private void WirePanelButtons(GameObject panel)
+        {
+            if (panel == null) return;
+            Button[] buttons = panel.GetComponentsInChildren<Button>(true);
+            for (int i = 0; i < buttons.Length; i++)
+            {
+                Button btn = buttons[i];
+                if (btn == null) continue;
+                string n = btn.gameObject.name.ToLowerInvariant();
+                TMP_Text label = btn.GetComponentInChildren<TMP_Text>(true);
+                string txt = label != null ? label.text.ToLowerInvariant() : "";
+
+                btn.onClick = new Button.ButtonClickedEvent();
+
+                if (n.Contains("next") || txt.Contains("next"))
+                {
+                    btn.onClick.AddListener(() =>
+                    {
+                        Time.timeScale = 1f;
+                        if (SceneFlowManager.Instance != null) SceneFlowManager.Instance.LoadNextLevel();
+                        else SceneManager.LoadScene("MainMenu");
+                    });
+                }
+                else if (n.Contains("restart") || n.Contains("replay") || n.Contains("retry") || txt.Contains("replay") || txt.Contains("retry"))
+                {
+                    btn.onClick.AddListener(() =>
+                    {
+                        Time.timeScale = 1f;
+                        if (SceneFlowManager.Instance != null) SceneFlowManager.Instance.RestartCurrentLevel();
+                        else SceneManager.LoadScene(SceneManager.GetActiveScene().name);
+                    });
+                }
+                else if (n.Contains("menu") || txt.Contains("menu"))
+                {
+                    btn.onClick.AddListener(() =>
+                    {
+                        Time.timeScale = 1f;
+                        if (SceneFlowManager.Instance != null) SceneFlowManager.Instance.LoadMainMenu();
+                        else SceneManager.LoadScene("MainMenu");
+                    });
+                }
+                else if (n.Contains("resume") || txt.Contains("resume"))
+                {
+                    btn.onClick.AddListener(() =>
+                    {
+                        if (SceneFlowManager.Instance != null) SceneFlowManager.Instance.SetPaused(false);
+                        else
+                        {
+                            Time.timeScale = 1f;
+                            SetPausePanelVisible(false);
+                        }
+                    });
+                }
+            }
         }
 
         private void LateUpdate()

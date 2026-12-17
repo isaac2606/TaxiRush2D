@@ -148,6 +148,7 @@ namespace TaxiRush2D
             GameObject effectObject = new GameObject($"{itemType} Feedback");
             effectObject.transform.position = transform.position;
             ParticleSystem particles = effectObject.AddComponent<ParticleSystem>();
+            particles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
             var main = particles.main;
             main.duration = 0.3f;
             main.loop = false;
