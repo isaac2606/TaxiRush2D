@@ -1393,6 +1393,26 @@ PrefabInstance:
       propertyPath: patrolWaypoints.Array.data[3]
       value: 
       objectReference: {fileID: 1435726882}
+    - target: {fileID: 11400000, guid: a1b2c3d4e5f6471890a1b2c3d4e5f603, type: 3}
+      propertyPath: patrolSpeed
+      value: 5.4
+      objectReference: {fileID: 0}
+    - target: {fileID: 11400000, guid: a1b2c3d4e5f6471890a1b2c3d4e5f603, type: 3}
+      propertyPath: chaseSpeed
+      value: 8.7
+      objectReference: {fileID: 0}
+    - target: {fileID: 11400000, guid: a1b2c3d4e5f6471890a1b2c3d4e5f603, type: 3}
+      propertyPath: detectionRadius
+      value: 8.5
+      objectReference: {fileID: 0}
+    - target: {fileID: 11400000, guid: a1b2c3d4e5f6471890a1b2c3d4e5f603, type: 3}
+      propertyPath: loseTargetRadius
+      value: 16.5
+      objectReference: {fileID: 0}
+    - target: {fileID: 11400000, guid: a1b2c3d4e5f6471890a1b2c3d4e5f603, type: 3}
+      propertyPath: outOfSightLoseTime
+      value: 3.0
+      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -72562,6 +72582,26 @@ PrefabInstance:
       propertyPath: patrolWaypoints.Array.data[3]
       value: 
       objectReference: {fileID: 1435106628}
+    - target: {fileID: 11400000, guid: a1b2c3d4e5f6471890a1b2c3d4e5f603, type: 3}
+      propertyPath: patrolSpeed
+      value: 4.6
+      objectReference: {fileID: 0}
+    - target: {fileID: 11400000, guid: a1b2c3d4e5f6471890a1b2c3d4e5f603, type: 3}
+      propertyPath: chaseSpeed
+      value: 8.0
+      objectReference: {fileID: 0}
+    - target: {fileID: 11400000, guid: a1b2c3d4e5f6471890a1b2c3d4e5f603, type: 3}
+      propertyPath: detectionRadius
+      value: 7.8
+      objectReference: {fileID: 0}
+    - target: {fileID: 11400000, guid: a1b2c3d4e5f6471890a1b2c3d4e5f603, type: 3}
+      propertyPath: loseTargetRadius
+      value: 15.0
+      objectReference: {fileID: 0}
+    - target: {fileID: 11400000, guid: a1b2c3d4e5f6471890a1b2c3d4e5f603, type: 3}
+      propertyPath: outOfSightLoseTime
+      value: 2.6
+      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []

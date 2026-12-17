@@ -1,29 +1,42 @@
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace TaxiRush2D
 {
     /// <summary>
     /// Owner: Ahmed Romdhane
-    /// Level 3 Patrol/Police car AI: patrols waypoints until alerted, then chases the player taxi.
+    /// Patrol/Police car AI:
+    /// - In Level 2 (allowChase = false): cruises patrol waypoints smoothly with traffic avoidance.
+    /// - In Level 3 (allowChase = true): patrols until player enters detectionRadius or AlertPatrol(),
+    ///   then chases with siren glow/SFX, obstacle steering, and fair line-of-sight / Nitro escape logic.
     /// </summary>
     public class PatrolCarAI : MonoBehaviour
     {
         [Header("Target & Patrol Route")]
         [SerializeField] private Transform playerTarget;
         [SerializeField] private Transform[] patrolWaypoints;
-        [SerializeField] private float waypointReachDistance = 0.4f;
+        [SerializeField] private float waypointReachDistance = 0.5f;
 
         [Header("Movement")]
-        [SerializeField] private float patrolSpeed = 4.5f;
-        [SerializeField] private float chaseSpeed = 6.5f;
-        [SerializeField] private float turnSpeed = 6f;
+        [SerializeField] private float patrolSpeed = 4.8f;
+        [SerializeField] private float chaseSpeed = 8.2f;
+        [SerializeField] private float turnSpeed = 6.5f;
 
-        [Header("Detection & Combat")]
+        [Header("Detection & Chase")]
         [SerializeField] private bool allowChase = true;
-        [SerializeField] private float detectionRadius = 7f;
-        [SerializeField] private float loseTargetRadius = 14f;
-        [SerializeField] private float contactDamage = 20f;
-        [SerializeField] private float damageCooldown = 1.25f;
+        [SerializeField] private float detectionRadius = 8f;
+        [SerializeField] private float loseTargetRadius = 15.5f;
+        [SerializeField] private float outOfSightLoseTime = 2.8f;
+        [SerializeField] private float reEngageCooldown = 2.5f;
+        [SerializeField] private float contactDamage = 18f;
+        [SerializeField] private float damageCooldown = 1.35f;
+
+        [Header("Obstacle Avoidance")]
+        [SerializeField] private float raycastDistance = 2.6f;
+        [SerializeField] private float stopDistance = 1.0f;
+        [SerializeField] private float raycastOriginOffset = 0.95f;
+        [SerializeField] private float whiskerAngle = 28f;
+        [SerializeField] private LayerMask obstacleLayers = ~0;
 
         [Header("Audio")]
         [SerializeField] private AudioClip sirenClip;
@@ -33,15 +46,36 @@ namespace TaxiRush2D
 
         private int currentWaypointIndex;
         private Rigidbody2D rb;
+        private Collider2D ownCollider;
+        private float currentSpeed;
         private float lastDamageTime = -999f;
         private float lastSirenTime = -999f;
+        private float chaseCooldownUntil = -999f;
+        private float outOfSightTimer;
+        private Vector2 lastKnownPlayerPos;
+
+        // Obstacle recovery state
+        private float blockedTimer;
+        private float recoveryTimer;
+        private float reverseTimer;
+        private int recoverySide = 1;
+        private Vector2 lastProgressPos;
+        private float progressCheckTimer;
+        private bool isBraking;
+
+        // Visual overlays
         private SpriteRenderer sirenLightRenderer;
         private Texture2D sirenLightTex;
         private Sprite sirenLightSprite;
+        private SpriteRenderer leftBrakeLight;
+        private SpriteRenderer rightBrakeLight;
+        private float brakeLightAlpha;
+        private float idleTailLightAlpha;
 
         private void Awake()
         {
             rb = GetComponent<Rigidbody2D>();
+            ownCollider = GetComponent<Collider2D>();
             if (rb != null)
             {
                 rb.gravityScale = 0f;
@@ -51,7 +85,13 @@ namespace TaxiRush2D
         private void Start()
         {
             TryResolvePlayerTarget();
-            CreateSirenLightOverlay();
+            lastProgressPos = rb != null ? rb.position : (Vector2)transform.position;
+
+            string sceneName = SceneManager.GetActiveScene().name;
+            bool isNight = sceneName.Contains("Level3") || sceneName.Contains("Night");
+            idleTailLightAlpha = isNight ? 0.22f : 0.05f;
+
+            CreateLightOverlays();
         }
 
         private void OnDestroy()
@@ -60,7 +100,7 @@ namespace TaxiRush2D
             if (sirenLightTex != null) Destroy(sirenLightTex);
         }
 
-        private void CreateSirenLightOverlay()
+        private void CreateLightOverlays()
         {
             const int size = 32;
             sirenLightTex = new Texture2D(size, size, TextureFormat.RGBA32, false);
@@ -73,7 +113,7 @@ namespace TaxiRush2D
                     float dy = (y - 15.5f) / 16f;
                     float dist = Mathf.Sqrt(dx * dx + dy * dy);
                     float a = Mathf.Clamp01(1f - dist);
-                    px[y * size + x] = new Color(1f, 1f, 1f, a * a * 0.75f);
+                    px[y * size + x] = new Color(1f, 1f, 1f, a * a * 0.78f);
                 }
             }
             sirenLightTex.SetPixels(px);
@@ -87,6 +127,23 @@ namespace TaxiRush2D
             sirenLightRenderer = lightObj.AddComponent<SpriteRenderer>();
             sirenLightRenderer.sprite = sirenLightSprite;
             sirenLightRenderer.sortingOrder = 8;
+
+            // Rear brake lights
+            leftBrakeLight = CreateBrakeLight("PatrolBrake_L", new Vector3(-0.30f, -0.84f, 0f));
+            rightBrakeLight = CreateBrakeLight("PatrolBrake_R", new Vector3(0.30f, -0.84f, 0f));
+        }
+
+        private SpriteRenderer CreateBrakeLight(string objName, Vector3 localPos)
+        {
+            GameObject go = new GameObject(objName);
+            go.transform.SetParent(transform, false);
+            go.transform.localPosition = localPos;
+            go.transform.localScale = new Vector3(0.45f, 0.45f, 1f);
+            SpriteRenderer sr = go.AddComponent<SpriteRenderer>();
+            sr.sprite = sirenLightSprite;
+            sr.sortingOrder = 8;
+            sr.color = new Color(1f, 0.12f, 0.08f, idleTailLightAlpha);
+            return sr;
         }
 
         private void Update()
@@ -96,8 +153,9 @@ namespace TaxiRush2D
                 TryResolvePlayerTarget();
             }
 
-            UpdateChaseState();
+            UpdateChaseState(Time.deltaTime);
             UpdateSirenLight();
+            UpdateBrakeLights(Time.deltaTime);
 
             if (rb == null)
             {
@@ -122,9 +180,16 @@ namespace TaxiRush2D
         public void AlertPatrol()
         {
             if (!allowChase) return;
+            if (Time.time < chaseCooldownUntil) return;
+
             if (!IsChasing)
             {
                 IsChasing = true;
+                outOfSightTimer = 0f;
+                if (playerTarget != null)
+                {
+                    lastKnownPlayerPos = playerTarget.position;
+                }
                 PlaySirenIfReady(force: true);
             }
         }
@@ -141,29 +206,60 @@ namespace TaxiRush2D
         private void UpdateSirenLight()
         {
             if (sirenLightRenderer == null) return;
-            float speed = IsChasing ? 12f : 3.5f;
+            float speed = IsChasing ? 14f : (allowChase ? 4f : 2.5f);
             bool redPhase = Mathf.Sin(Time.time * speed) >= 0f;
-            float alpha = IsChasing ? 0.85f : 0.35f;
+            float alpha = IsChasing ? 0.9f : (allowChase ? 0.38f : 0.22f);
             sirenLightRenderer.color = redPhase
                 ? new Color(1f, 0.15f, 0.15f, alpha)
                 : new Color(0.15f, 0.45f, 1f, alpha);
         }
 
-        private void UpdateChaseState()
+        private void UpdateBrakeLights(float dt)
+        {
+            if (leftBrakeLight == null || rightBrakeLight == null) return;
+            float targetAlpha = isBraking ? 0.85f : idleTailLightAlpha;
+            brakeLightAlpha = Mathf.MoveTowards(brakeLightAlpha, targetAlpha, dt * 5f);
+            Color c = new Color(1f, 0.12f, 0.08f, brakeLightAlpha);
+            leftBrakeLight.color = c;
+            rightBrakeLight.color = c;
+        }
+
+        private void UpdateChaseState(float dt)
         {
             if (!allowChase || playerTarget == null) return;
 
-            float sqrDist = ((Vector2)playerTarget.position - (Vector2)transform.position).sqrMagnitude;
+            Vector2 currentPos = rb != null ? rb.position : (Vector2)transform.position;
+            Vector2 playerPos = playerTarget.position;
+            float sqrDist = (playerPos - currentPos).sqrMagnitude;
+            bool hasLos = HasLineOfSightToPlayer(currentPos, playerPos);
 
-            if (!IsChasing && sqrDist <= detectionRadius * detectionRadius)
+            if (!IsChasing)
             {
-                AlertPatrol();
-            }
-            else if (IsChasing)
-            {
-                if (loseTargetRadius > detectionRadius && sqrDist > loseTargetRadius * loseTargetRadius)
+                if (Time.time >= chaseCooldownUntil &&
+                    sqrDist <= detectionRadius * detectionRadius &&
+                    hasLos)
                 {
-                    IsChasing = false;
+                    AlertPatrol();
+                }
+            }
+            else
+            {
+                if (hasLos)
+                {
+                    lastKnownPlayerPos = playerPos;
+                    outOfSightTimer = 0f;
+                }
+                else
+                {
+                    outOfSightTimer += dt;
+                }
+
+                bool escapedDistance = loseTargetRadius > detectionRadius && sqrDist > loseTargetRadius * loseTargetRadius;
+                bool escapedSight = outOfSightTimer >= outOfSightLoseTime;
+
+                if (escapedDistance || escapedSight)
+                {
+                    BreakOffChase(currentPos);
                 }
                 else
                 {
@@ -172,16 +268,69 @@ namespace TaxiRush2D
             }
         }
 
+        private void BreakOffChase(Vector2 currentPos)
+        {
+            IsChasing = false;
+            outOfSightTimer = 0f;
+            chaseCooldownUntil = Time.time + reEngageCooldown;
+            SelectNearestPatrolWaypoint(currentPos);
+        }
+
+        private void SelectNearestPatrolWaypoint(Vector2 pos)
+        {
+            if (patrolWaypoints == null || patrolWaypoints.Length == 0) return;
+
+            int bestIdx = currentWaypointIndex;
+            float bestSqr = float.MaxValue;
+            for (int i = 0; i < patrolWaypoints.Length; i++)
+            {
+                if (patrolWaypoints[i] == null) continue;
+                float sqr = ((Vector2)patrolWaypoints[i].position - pos).sqrMagnitude;
+                if (sqr < bestSqr)
+                {
+                    bestSqr = sqr;
+                    bestIdx = i;
+                }
+            }
+            currentWaypointIndex = bestIdx;
+        }
+
+        private bool HasLineOfSightToPlayer(Vector2 from, Vector2 to)
+        {
+            Vector2 delta = to - from;
+            float dist = delta.magnitude;
+            if (dist < 0.05f) return true;
+
+            RaycastHit2D[] hits = Physics2D.RaycastAll(from, delta / dist, dist, obstacleLayers);
+            for (int i = 0; i < hits.Length; i++)
+            {
+                Collider2D col = hits[i].collider;
+                if (col == null || col == ownCollider || col.isTrigger) continue;
+                if (col.transform.IsChildOf(transform)) continue;
+                if (col.CompareTag("Player")) return true;
+
+                // Moving vehicles don't permanently block sightline; buildings/walls do
+                if (col.GetComponentInParent<TrafficCarAI>() != null ||
+                    col.GetComponentInParent<PatrolCarAI>() != null)
+                {
+                    continue;
+                }
+
+                return false;
+            }
+            return true;
+        }
+
         private void StepMovement(float dt)
         {
             Vector2 currentPos = rb != null ? rb.position : (Vector2)transform.position;
             Vector2 destination;
-            float speed;
+            float baseSpeed;
 
             if (IsChasing && playerTarget != null)
             {
-                destination = playerTarget.position;
-                speed = chaseSpeed;
+                destination = lastKnownPlayerPos;
+                baseSpeed = chaseSpeed;
             }
             else if (patrolWaypoints != null && patrolWaypoints.Length > 0)
             {
@@ -193,7 +342,8 @@ namespace TaxiRush2D
                     return;
                 }
 
-                if (((Vector2)wp.position - currentPos).sqrMagnitude <= waypointReachDistance * waypointReachDistance)
+                float reachDist = recoveryTimer > 0f ? 1.25f : waypointReachDistance;
+                if (((Vector2)wp.position - currentPos).sqrMagnitude <= reachDist * reachDist)
                 {
                     currentWaypointIndex = (currentWaypointIndex + 1) % patrolWaypoints.Length;
                     wp = patrolWaypoints[currentWaypointIndex];
@@ -205,7 +355,7 @@ namespace TaxiRush2D
                 }
 
                 destination = wp.position;
-                speed = patrolSpeed;
+                baseSpeed = patrolSpeed;
             }
             else
             {
@@ -220,26 +370,184 @@ namespace TaxiRush2D
                 return;
             }
 
+            Vector2 forward = transform.up;
+            float centerHitDist;
+            Collider2D centerHitCol;
+            SenseFrontObstacle(forward, out centerHitDist, out centerHitCol);
+
+            float leftClear = SenseWhiskerClearance(RotateVector(forward, whiskerAngle));
+            float rightClear = SenseWhiskerClearance(RotateVector(forward, -whiskerAngle));
+
+            // Patrol mode yields cleanly to traffic/cones; Chase mode stays aggressive around cars
+            // and only brakes/recovers for solid walls or close non-player obstacles.
+            bool hitIsPlayer = centerHitCol != null && centerHitCol.CompareTag("Player");
+            float targetSpeed = baseSpeed;
+            if (!hitIsPlayer && centerHitDist < raycastDistance)
+            {
+                if (!IsChasing)
+                {
+                    targetSpeed = centerHitDist <= stopDistance
+                        ? 0f
+                        : baseSpeed * Mathf.InverseLerp(stopDistance, raycastDistance, centerHitDist);
+                }
+                else
+                {
+                    // During chase, slow slightly if a wall/cone is directly ahead so steering clears it
+                    float minChaseFactor = centerHitDist <= stopDistance * 0.7f ? 0.35f : 0.7f;
+                    targetSpeed = baseSpeed * Mathf.Lerp(minChaseFactor, 1f, Mathf.InverseLerp(stopDistance, raycastDistance, centerHitDist));
+                }
+            }
+
+            // Physical stall detection (e.g. corner snag or checkpoint cones)
+            progressCheckTimer += dt;
+            bool physicallyStalled = false;
+            if (progressCheckTimer >= 0.35f)
+            {
+                physicallyStalled = Vector2.Distance(currentPos, lastProgressPos) < 0.14f;
+                lastProgressPos = currentPos;
+                progressCheckTimer = 0f;
+            }
+
+            bool isBlocked = (!hitIsPlayer && targetSpeed < baseSpeed * 0.25f) || physicallyStalled;
+
+            if (recoveryTimer > 0f)
+            {
+                recoveryTimer -= dt;
+                if (reverseTimer > 0f) reverseTimer -= dt;
+            }
+            else if (isBlocked)
+            {
+                blockedTimer += dt;
+                float threshold = IsChasing ? 0.55f : 0.9f;
+                if (blockedTimer >= threshold)
+                {
+                    recoverySide = rightClear >= leftClear ? 1 : -1;
+                    recoveryTimer = 0.85f;
+                    reverseTimer = physicallyStalled ? 0.38f : 0f;
+                    blockedTimer = 0f;
+                }
+            }
+            else
+            {
+                blockedTimer = Mathf.Max(0f, blockedTimer - dt * 2f);
+            }
+
             Vector2 desiredDir = toDest.normalized;
-            float targetAngle = Mathf.Atan2(desiredDir.y, desiredDir.x) * Mathf.Rad2Deg - 90f;
+            float steerOffsetDeg = 0f;
+
+            if (recoveryTimer > 0f)
+            {
+                steerOffsetDeg = -recoverySide * 52f;
+                if (reverseTimer > 0f)
+                {
+                    targetSpeed = -baseSpeed * 0.45f;
+                    steerOffsetDeg = recoverySide * 40f;
+                }
+                else
+                {
+                    targetSpeed = Mathf.Max(targetSpeed, baseSpeed * 0.6f);
+                }
+            }
+            else if (!hitIsPlayer && centerHitDist < raycastDistance)
+            {
+                float sideBias = rightClear >= leftClear ? -1f : 1f;
+                float urgency = 1f - Mathf.InverseLerp(stopDistance, raycastDistance, centerHitDist);
+                steerOffsetDeg = sideBias * urgency * (IsChasing ? 44f : 32f);
+            }
+
+            float baseAngle = Mathf.Atan2(desiredDir.y, desiredDir.x) * Mathf.Rad2Deg - 90f;
+            float targetAngle = baseAngle + steerOffsetDeg;
             float currentAngle = rb != null ? rb.rotation : transform.eulerAngles.z;
-            float nextAngle = Mathf.LerpAngle(currentAngle, targetAngle, turnSpeed * dt);
+            float angleDelta = Mathf.Abs(Mathf.DeltaAngle(currentAngle, targetAngle));
+
+            if (targetSpeed > 0f && angleDelta > 35f)
+            {
+                float cornerScale = Mathf.Lerp(1f, 0.62f, Mathf.InverseLerp(35f, 100f, angleDelta));
+                targetSpeed *= cornerScale;
+            }
+
+            float effectiveTurn = IsChasing ? turnSpeed * 1.15f : turnSpeed;
+            float nextAngle = Mathf.LerpAngle(currentAngle, targetAngle, effectiveTurn * dt);
+            float accelRate = targetSpeed < currentSpeed ? baseSpeed * 5.5f : baseSpeed * 4f;
+            currentSpeed = Mathf.MoveTowards(currentSpeed, targetSpeed, accelRate * dt);
+            isBraking = !IsChasing && (targetSpeed < currentSpeed - 0.15f || targetSpeed < baseSpeed * 0.55f);
 
             if (rb != null)
             {
                 rb.MoveRotation(nextAngle);
-                Vector2 forward = new Vector2(-Mathf.Sin(nextAngle * Mathf.Deg2Rad), Mathf.Cos(nextAngle * Mathf.Deg2Rad));
-                UnityCompat.SetVelocity(rb, forward * speed);
+                Vector2 moveForward = new Vector2(-Mathf.Sin(nextAngle * Mathf.Deg2Rad), Mathf.Cos(nextAngle * Mathf.Deg2Rad));
+                UnityCompat.SetVelocity(rb, moveForward * currentSpeed);
             }
             else
             {
                 transform.rotation = Quaternion.Euler(0f, 0f, nextAngle);
-                transform.position += transform.up * (speed * dt);
+                transform.position += transform.up * (currentSpeed * dt);
             }
+        }
+
+        private void SenseFrontObstacle(Vector2 forward, out float closestDist, out Collider2D closestCol)
+        {
+            closestDist = float.MaxValue;
+            closestCol = null;
+            if (raycastDistance <= 0f) return;
+
+            Vector2 origin = (Vector2)transform.position + forward * raycastOriginOffset;
+            RaycastHit2D[] hits = Physics2D.RaycastAll(origin, forward, raycastDistance, obstacleLayers);
+
+            for (int i = 0; i < hits.Length; i++)
+            {
+                Collider2D col = hits[i].collider;
+                if (IsIgnoredCollider(col)) continue;
+
+                if (hits[i].distance < closestDist)
+                {
+                    closestDist = hits[i].distance;
+                    closestCol = col;
+                }
+            }
+        }
+
+        private float SenseWhiskerClearance(Vector2 dir)
+        {
+            float dist = raycastDistance * 0.9f;
+            if (dist <= 0f) return 1f;
+
+            Vector2 origin = (Vector2)transform.position + dir * (raycastOriginOffset * 0.8f);
+            RaycastHit2D[] hits = Physics2D.RaycastAll(origin, dir, dist, obstacleLayers);
+            float closest = dist;
+
+            for (int i = 0; i < hits.Length; i++)
+            {
+                Collider2D col = hits[i].collider;
+                if (IsIgnoredCollider(col) || col.CompareTag("Player")) continue;
+                if (hits[i].distance < closest)
+                {
+                    closest = hits[i].distance;
+                }
+            }
+
+            return closest;
+        }
+
+        private bool IsIgnoredCollider(Collider2D col)
+        {
+            if (col == null || col == ownCollider || col.isTrigger) return true;
+            if (col.transform.IsChildOf(transform)) return true;
+            return false;
+        }
+
+        private static Vector2 RotateVector(Vector2 v, float degrees)
+        {
+            float rad = degrees * Mathf.Deg2Rad;
+            float cos = Mathf.Cos(rad);
+            float sin = Mathf.Sin(rad);
+            return new Vector2(v.x * cos - v.y * sin, v.x * sin + v.y * cos);
         }
 
         private void StopVehicle()
         {
+            currentSpeed = 0f;
+            isBraking = true;
             if (rb != null)
             {
                 UnityCompat.SetVelocity(rb, Vector2.zero);
@@ -277,7 +585,11 @@ namespace TaxiRush2D
         {
             if (other == null || !other.CompareTag("Player")) return;
 
-            AlertPatrol();
+            if (allowChase)
+            {
+                chaseCooldownUntil = -999f;
+                AlertPatrol();
+            }
 
             if (Time.time - lastDamageTime < damageCooldown) return;
 

@@ -1,30 +1,59 @@
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace TaxiRush2D
 {
     /// <summary>
     /// Owner: Ahmed Romdhane
     /// Waypoint-following AI for civilian cars and trucks across Levels 1-3.
-    /// Includes front obstacle detection so traffic slows and stops cleanly.
+    /// Features front + whisker obstacle detection, nose-to-nose deadlock recovery,
+    /// varied vehicle cruise speeds, and subtle rear brake-light glow when slowing down.
     /// </summary>
     public class TrafficCarAI : MonoBehaviour
     {
-        [Header("Route")]
+        [Header("Route & Speed")]
         [SerializeField] private Transform[] waypoints;
-        [SerializeField] private float moveSpeed = 4f;
-        [SerializeField] private float turnSpeed = 5f;
-        [SerializeField] private float waypointReachDistance = 0.35f;
+        [SerializeField] private float moveSpeed = 4.6f;
+        [SerializeField, Range(0f, 0.35f)] private float speedVariance = 0.12f;
+        [SerializeField] private float turnSpeed = 6f;
+        [SerializeField] private float waypointReachDistance = 0.45f;
 
-        [Header("Obstacle Detection")]
-        [SerializeField] private float raycastDistance = 2.5f;
-        [SerializeField] private float stopDistance = 1.1f;
-        [SerializeField] private float raycastOriginOffset = 0.6f;
+        [Header("Obstacle Detection & Deadlock Recovery")]
+        [SerializeField] private float raycastDistance = 2.6f;
+        [SerializeField] private float stopDistance = 1.05f;
+        [SerializeField] private float raycastOriginOffset = 0.9f;
+        [SerializeField] private float whiskerAngle = 24f;
+        [SerializeField] private float yieldBeforeRecoverTime = 0.85f;
+        [SerializeField] private float recoveryDuration = 1.05f;
         [SerializeField] private LayerMask obstacleLayers = ~0;
+
+        [Header("Brake Lights")]
+        [SerializeField] private bool enableBrakeLights = true;
+        [SerializeField] private Color brakeLightColor = new Color(1f, 0.12f, 0.08f, 1f);
 
         private int currentIndex;
         private Rigidbody2D rb;
         private Collider2D ownCollider;
+        private float effectiveMoveSpeed;
         private float currentSpeed;
+        private bool isBraking;
+
+        // Deadlock / stuck recovery state
+        private float blockedTimer;
+        private float recoveryTimer;
+        private float reverseTimer;
+        private float avoidSteerBias;
+        private int recoverySide = 1;
+        private Vector2 lastProgressPos;
+        private float progressCheckTimer;
+
+        // Brake-light visuals
+        private SpriteRenderer leftBrakeLight;
+        private SpriteRenderer rightBrakeLight;
+        private Texture2D brakeLightTex;
+        private Sprite brakeLightSprite;
+        private float brakeLightAlpha;
+        private float idleTailLightAlpha;
 
         public int WaypointCount => waypoints != null ? waypoints.Length : 0;
 
@@ -37,6 +66,7 @@ namespace TaxiRush2D
             {
                 transform.position = wp.position;
                 if (rb != null) rb.position = wp.position;
+                lastProgressPos = wp.position;
             }
         }
 
@@ -50,8 +80,33 @@ namespace TaxiRush2D
             }
         }
 
+        private void Start()
+        {
+            // Give each vehicle a natural cruise speed variation so sedans, trucks,
+            // and spawned extra traffic do not clump together in lockstep.
+            float factor = 1f + Random.Range(-speedVariance, speedVariance);
+            effectiveMoveSpeed = Mathf.Max(1.8f, moveSpeed * factor);
+            lastProgressPos = rb != null ? rb.position : (Vector2)transform.position;
+
+            string sceneName = SceneManager.GetActiveScene().name;
+            bool isNight = sceneName.Contains("Level3") || sceneName.Contains("Night");
+            idleTailLightAlpha = isNight ? 0.22f : 0.05f;
+
+            if (enableBrakeLights)
+            {
+                CreateBrakeLightOverlays();
+            }
+        }
+
+        private void OnDestroy()
+        {
+            if (brakeLightSprite != null) Destroy(brakeLightSprite);
+            if (brakeLightTex != null) Destroy(brakeLightTex);
+        }
+
         private void Update()
         {
+            UpdateBrakeLights(Time.deltaTime);
             if (rb == null)
             {
                 StepMovement(Time.deltaTime);
@@ -74,6 +129,11 @@ namespace TaxiRush2D
                 return;
             }
 
+            if (effectiveMoveSpeed <= 0.01f)
+            {
+                effectiveMoveSpeed = moveSpeed;
+            }
+
             Transform target = waypoints[currentIndex];
             if (target == null)
             {
@@ -84,7 +144,8 @@ namespace TaxiRush2D
             Vector2 currentPos = rb != null ? rb.position : (Vector2)transform.position;
             Vector2 toTarget = (Vector2)target.position - currentPos;
 
-            if (toTarget.sqrMagnitude <= waypointReachDistance * waypointReachDistance)
+            float reachDist = Mathf.Max(waypointReachDistance, recoveryTimer > 0f ? 1.25f : waypointReachDistance);
+            if (toTarget.sqrMagnitude <= reachDist * reachDist)
             {
                 AdvanceWaypoint();
                 target = waypoints[currentIndex];
@@ -96,19 +157,123 @@ namespace TaxiRush2D
                 toTarget = (Vector2)target.position - currentPos;
             }
 
-            Vector2 desiredDir = toTarget.normalized;
-            float targetAngle = Mathf.Atan2(desiredDir.y, desiredDir.x) * Mathf.Rad2Deg - 90f;
-            float currentAngle = rb != null ? rb.rotation : transform.eulerAngles.z;
-            float nextAngle = Mathf.LerpAngle(currentAngle, targetAngle, turnSpeed * dt);
+            Vector2 forward = transform.up;
+            float centerHitDist;
+            Collider2D centerHitCol;
+            SenseFrontObstacle(forward, out centerHitDist, out centerHitCol);
 
-            float targetSpeed = CalculateTargetSpeed();
-            currentSpeed = Mathf.MoveTowards(currentSpeed, targetSpeed, moveSpeed * 4f * dt);
+            float leftClear = SenseWhiskerClearance(RotateVector(forward, whiskerAngle));
+            float rightClear = SenseWhiskerClearance(RotateVector(forward, -whiskerAngle));
+
+            // Base target speed from center obstacle sensor
+            float targetSpeed = ComputeSpeedFromDistance(centerHitDist);
+
+            // Detect real-world stall (e.g. wedged on corner/cone/nose-to-nose)
+            progressCheckTimer += dt;
+            bool physicallyStalled = false;
+            if (progressCheckTimer >= 0.35f)
+            {
+                float moved = Vector2.Distance(currentPos, lastProgressPos);
+                physicallyStalled = moved < 0.12f;
+                lastProgressPos = currentPos;
+                progressCheckTimer = 0f;
+            }
+
+            bool isBlocked = targetSpeed < effectiveMoveSpeed * 0.25f || physicallyStalled;
+
+            if (recoveryTimer > 0f)
+            {
+                recoveryTimer -= dt;
+                if (reverseTimer > 0f)
+                {
+                    reverseTimer -= dt;
+                }
+            }
+            else if (isBlocked)
+            {
+                blockedTimer += dt;
+
+                // Deterministic tie-breaker when two AI cars meet nose-to-nose:
+                // lower InstanceID yields slightly longer so they do not mirror each other.
+                float yieldDelay = yieldBeforeRecoverTime;
+                if (centerHitCol != null &&
+                    (centerHitCol.GetComponentInParent<TrafficCarAI>() != null ||
+                     centerHitCol.GetComponentInParent<PatrolCarAI>() != null))
+                {
+                    int otherId = centerHitCol.transform.root.GetInstanceID();
+                    if (transform.root.GetInstanceID() < otherId)
+                    {
+                        yieldDelay += 0.45f;
+                    }
+                }
+
+                if (blockedTimer >= yieldDelay)
+                {
+                    StartRecovery(leftClear, rightClear, centerHitCol, toTarget.magnitude);
+                }
+            }
+            else
+            {
+                blockedTimer = Mathf.Max(0f, blockedTimer - dt * 2f);
+            }
+
+            // Compute steering direction
+            Vector2 desiredDir = toTarget.normalized;
+            float steerOffsetDeg = 0f;
+
+            if (recoveryTimer > 0f)
+            {
+                steerOffsetDeg = -recoverySide * 48f; // negative Z rotates right (clockwise)
+                if (reverseTimer > 0f)
+                {
+                    targetSpeed = -effectiveMoveSpeed * 0.42f;
+                    steerOffsetDeg = recoverySide * 38f;
+                }
+                else
+                {
+                    // Gentle creep around obstacle while steering clear
+                    float creepFactor = centerHitDist <= stopDistance * 0.45f ? 0.35f : 0.65f;
+                    targetSpeed = Mathf.Max(targetSpeed, effectiveMoveSpeed * creepFactor);
+                }
+            }
+            else if (centerHitDist < raycastDistance)
+            {
+                // Proactive gentle swerve around cones/roadblocks or narrow-street obstacles
+                float sideBias = (rightClear >= leftClear) ? -1f : 1f;
+                float urgency = 1f - Mathf.InverseLerp(stopDistance, raycastDistance, centerHitDist);
+                avoidSteerBias = Mathf.Lerp(avoidSteerBias, sideBias * urgency * 28f, dt * 6f);
+                steerOffsetDeg = avoidSteerBias;
+            }
+            else
+            {
+                avoidSteerBias = Mathf.Lerp(avoidSteerBias, 0f, dt * 5f);
+            }
+
+            float baseAngle = Mathf.Atan2(desiredDir.y, desiredDir.x) * Mathf.Rad2Deg - 90f;
+            float targetAngle = baseAngle + steerOffsetDeg;
+            float currentAngle = rb != null ? rb.rotation : transform.eulerAngles.z;
+            float angleDelta = Mathf.Abs(Mathf.DeltaAngle(currentAngle, targetAngle));
+
+            // Slow slightly into sharp corners so cars stay in narrow lanes cleanly
+            if (targetSpeed > 0f && angleDelta > 32f)
+            {
+                float cornerScale = Mathf.Lerp(1f, 0.58f, Mathf.InverseLerp(32f, 95f, angleDelta));
+                targetSpeed *= cornerScale;
+            }
+
+            float nextAngle = Mathf.LerpAngle(currentAngle, targetAngle, turnSpeed * dt);
+            float accelRate = targetSpeed < currentSpeed ? effectiveMoveSpeed * 5.5f : effectiveMoveSpeed * 3.2f;
+            currentSpeed = Mathf.MoveTowards(currentSpeed, targetSpeed, accelRate * dt);
+
+            isBraking = targetSpeed < currentSpeed - 0.15f
+                        || targetSpeed < effectiveMoveSpeed * 0.55f
+                        || reverseTimer > 0f;
 
             if (rb != null)
             {
                 rb.MoveRotation(nextAngle);
-                Vector2 forward = new Vector2(-Mathf.Sin(nextAngle * Mathf.Deg2Rad), Mathf.Cos(nextAngle * Mathf.Deg2Rad));
-                UnityCompat.SetVelocity(rb, forward * currentSpeed);
+                Vector2 moveForward = new Vector2(-Mathf.Sin(nextAngle * Mathf.Deg2Rad), Mathf.Cos(nextAngle * Mathf.Deg2Rad));
+                UnityCompat.SetVelocity(rb, moveForward * currentSpeed);
             }
             else
             {
@@ -117,30 +282,88 @@ namespace TaxiRush2D
             }
         }
 
-        private float CalculateTargetSpeed()
+        private void StartRecovery(float leftClear, float rightClear, Collider2D blocker, float distToWaypoint)
         {
-            if (raycastDistance <= 0f) return moveSpeed;
+            // Prefer steering toward the more open side; break ties toward right-hand lane
+            if (Mathf.Abs(rightClear - leftClear) > 0.2f)
+            {
+                recoverySide = rightClear > leftClear ? 1 : -1;
+            }
+            else
+            {
+                recoverySide = (transform.root.GetInstanceID() & 1) == 0 ? 1 : -1;
+            }
 
-            Vector2 forward = transform.up;
+            recoveryTimer = recoveryDuration;
+
+            // Back up briefly if blocked very closely by a static hazard/wall or head-on vehicle
+            bool isStaticOrVeryClose = blocker == null
+                || blocker.GetComponentInParent<TrafficCarAI>() == null
+                || blockedTimer > yieldBeforeRecoverTime + 0.6f;
+
+            reverseTimer = isStaticOrVeryClose ? 0.42f : 0f;
+
+            // If we were blocked right near our current waypoint, advance so we don't circle forever
+            if (distToWaypoint < 2.2f && blockedTimer > 2.2f)
+            {
+                AdvanceWaypoint();
+            }
+
+            blockedTimer = 0f;
+        }
+
+        private void SenseFrontObstacle(Vector2 forward, out float closestDist, out Collider2D closestCol)
+        {
+            closestDist = float.MaxValue;
+            closestCol = null;
+            if (raycastDistance <= 0f) return;
+
             Vector2 origin = (Vector2)transform.position + forward * raycastOriginOffset;
-
             RaycastHit2D[] hits = Physics2D.RaycastAll(origin, forward, raycastDistance, obstacleLayers);
-            float closestDist = float.MaxValue;
 
             for (int i = 0; i < hits.Length; i++)
             {
                 Collider2D hitCol = hits[i].collider;
-                if (hitCol == null || hitCol == ownCollider || hitCol.isTrigger)
-                {
-                    continue;
-                }
+                if (IsIgnoredCollider(hitCol)) continue;
 
                 if (hits[i].distance < closestDist)
                 {
                     closestDist = hits[i].distance;
+                    closestCol = hitCol;
+                }
+            }
+        }
+
+        private float SenseWhiskerClearance(Vector2 dir)
+        {
+            float dist = raycastDistance * 0.9f;
+            if (dist <= 0f) return 1f;
+
+            Vector2 origin = (Vector2)transform.position + dir * (raycastOriginOffset * 0.8f);
+            RaycastHit2D[] hits = Physics2D.RaycastAll(origin, dir, dist, obstacleLayers);
+            float closest = dist;
+
+            for (int i = 0; i < hits.Length; i++)
+            {
+                if (IsIgnoredCollider(hits[i].collider)) continue;
+                if (hits[i].distance < closest)
+                {
+                    closest = hits[i].distance;
                 }
             }
 
+            return closest;
+        }
+
+        private bool IsIgnoredCollider(Collider2D col)
+        {
+            if (col == null || col == ownCollider || col.isTrigger) return true;
+            if (col.transform.IsChildOf(transform)) return true;
+            return false;
+        }
+
+        private float ComputeSpeedFromDistance(float closestDist)
+        {
             if (closestDist <= stopDistance)
             {
                 return 0f;
@@ -149,10 +372,18 @@ namespace TaxiRush2D
             if (closestDist < raycastDistance)
             {
                 float t = Mathf.InverseLerp(stopDistance, raycastDistance, closestDist);
-                return moveSpeed * t;
+                return effectiveMoveSpeed * t;
             }
 
-            return moveSpeed;
+            return effectiveMoveSpeed;
+        }
+
+        private static Vector2 RotateVector(Vector2 v, float degrees)
+        {
+            float rad = degrees * Mathf.Deg2Rad;
+            float cos = Mathf.Cos(rad);
+            float sin = Mathf.Sin(rad);
+            return new Vector2(v.x * cos - v.y * sin, v.x * sin + v.y * cos);
         }
 
         private void AdvanceWaypoint()
@@ -163,10 +394,76 @@ namespace TaxiRush2D
         private void StopVehicle()
         {
             currentSpeed = 0f;
+            isBraking = true;
             if (rb != null)
             {
                 UnityCompat.SetVelocity(rb, Vector2.zero);
             }
+        }
+
+        private void CreateBrakeLightOverlays()
+        {
+            const int size = 24;
+            brakeLightTex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            Color[] px = new Color[size * size];
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = (x - (size - 1) * 0.5f) / (size * 0.5f);
+                    float dy = (y - (size - 1) * 0.5f) / (size * 0.5f);
+                    float dist = Mathf.Sqrt(dx * dx + dy * dy);
+                    float a = Mathf.Clamp01(1f - dist);
+                    px[y * size + x] = new Color(1f, 1f, 1f, a * a);
+                }
+            }
+            brakeLightTex.SetPixels(px);
+            brakeLightTex.Apply();
+            brakeLightSprite = Sprite.Create(brakeLightTex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 24f);
+
+            // Position brake lights cleanly at rear corners for both sedans and trucks
+            float halfWidth = 0.30f;
+            float rearY = -0.82f;
+            BoxCollider2D box = ownCollider as BoxCollider2D;
+            if (box != null)
+            {
+                halfWidth = Mathf.Clamp(box.size.x * 0.34f, 0.24f, 0.45f);
+                rearY = -(box.size.y * 0.48f);
+            }
+
+            leftBrakeLight = CreateSingleBrakeLight("BrakeLight_L", new Vector3(-halfWidth, rearY, 0f));
+            rightBrakeLight = CreateSingleBrakeLight("BrakeLight_R", new Vector3(halfWidth, rearY, 0f));
+        }
+
+        private SpriteRenderer CreateSingleBrakeLight(string objName, Vector3 localPos)
+        {
+            GameObject go = new GameObject(objName);
+            go.transform.SetParent(transform, false);
+            go.transform.localPosition = localPos;
+            go.transform.localScale = new Vector3(0.55f, 0.55f, 1f);
+
+            SpriteRenderer sr = go.AddComponent<SpriteRenderer>();
+            sr.sprite = brakeLightSprite;
+            sr.sortingOrder = 8;
+            sr.color = new Color(brakeLightColor.r, brakeLightColor.g, brakeLightColor.b, idleTailLightAlpha);
+            return sr;
+        }
+
+        private void UpdateBrakeLights(float dt)
+        {
+            if (leftBrakeLight == null || rightBrakeLight == null) return;
+
+            float targetAlpha = isBraking ? 0.85f : idleTailLightAlpha;
+            float targetScale = isBraking ? 0.72f : 0.45f;
+            brakeLightAlpha = Mathf.MoveTowards(brakeLightAlpha, targetAlpha, dt * 5f);
+
+            Color c = new Color(brakeLightColor.r, brakeLightColor.g, brakeLightColor.b, brakeLightAlpha);
+            leftBrakeLight.color = c;
+            rightBrakeLight.color = c;
+
+            Vector3 s = Vector3.Lerp(leftBrakeLight.transform.localScale, new Vector3(targetScale, targetScale, 1f), dt * 8f);
+            leftBrakeLight.transform.localScale = s;
+            rightBrakeLight.transform.localScale = s;
         }
 
         private void OnDrawGizmosSelected()
@@ -174,6 +471,12 @@ namespace TaxiRush2D
             Gizmos.color = Color.yellow;
             Vector3 origin = transform.position + transform.up * raycastOriginOffset;
             Gizmos.DrawLine(origin, origin + transform.up * raycastDistance);
+
+            Gizmos.color = new Color(1f, 0.6f, 0f, 0.7f);
+            Vector2 leftDir = RotateVector(transform.up, whiskerAngle);
+            Vector2 rightDir = RotateVector(transform.up, -whiskerAngle);
+            Gizmos.DrawLine(transform.position, transform.position + (Vector3)(leftDir * raycastDistance * 0.9f));
+            Gizmos.DrawLine(transform.position, transform.position + (Vector3)(rightDir * raycastDistance * 0.9f));
 
             if (waypoints == null || waypoints.Length == 0) return;
 
