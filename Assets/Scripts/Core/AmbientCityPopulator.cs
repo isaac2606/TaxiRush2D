@@ -1,11 +1,13 @@
 using System.Collections.Generic;
+using TMPro;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace TaxiRush2D
 {
     /// <summary>
     /// Populates active level scenes with extra looped traffic cars, walking sidewalk NPCs,
-    /// and a visible waiting passenger sprite at the active pickup zone.
+    /// a visible waving passenger + floating "TAXI!" badge at the pickup zone, and vehicle headlights.
     /// </summary>
     public class AmbientCityPopulator : MonoBehaviour
     {
@@ -13,6 +15,8 @@ namespace TaxiRush2D
         private GameObject waitingPassengerVisual;
         private Texture2D personTexture;
         private Sprite personSprite;
+        private Texture2D headlightTexture;
+        private Sprite headlightSprite;
 
         private readonly List<PedestrianAgent> pedestrians = new List<PedestrianAgent>();
 
@@ -39,10 +43,12 @@ namespace TaxiRush2D
         {
             passengerManager = FindFirstObjectByType<PassengerManager>();
             personSprite = BuildTopDownPersonSprite();
+            headlightSprite = BuildHeadlightSprite();
 
             PopulateExtraTraffic();
             SpawnSidewalkPedestrians();
             CreateWaitingPassengerVisual();
+            AttachVehicleHeadlights();
         }
 
         private void Update()
@@ -53,14 +59,14 @@ namespace TaxiRush2D
 
         private void PopulateExtraTraffic()
         {
-            TrafficCarAI[] existingCars = FindObjectsByType<TrafficCarAI>(FindObjectsSortMode.None);
+            TrafficCarAI[] existingCars = FindObjectsByType<TrafficCarAI>();
             if (existingCars == null || existingCars.Length == 0) return;
 
             int targetTotalCars = 8;
             int spawned = 0;
             int pass = 1;
 
-            while (existingCars.Length + spawned < targetTotalCars && pass <= 3)
+            while (existingCars.Length + spawned < targetTotalCars && pass <= 4)
             {
                 for (int i = 0; i < existingCars.Length && existingCars.Length + spawned < targetTotalCars; i++)
                 {
@@ -81,12 +87,57 @@ namespace TaxiRush2D
             }
         }
 
+        private void AttachVehicleHeadlights()
+        {
+            string sceneName = SceneManager.GetActiveScene().name;
+            bool isNight = sceneName.Contains("Level3") || sceneName.Contains("Night");
+            bool isDowntown = sceneName.Contains("Level2");
+            if (!isNight && !isDowntown) return;
+
+            float alpha = isNight ? 0.55f : 0.22f;
+            float beamScale = isNight ? 2.4f : 1.7f;
+
+            TaxiController taxi = FindFirstObjectByType<TaxiController>();
+            if (taxi != null)
+            {
+                AddHeadlightChild(taxi.transform, new Color(1f, 0.96f, 0.72f, alpha * 1.25f), beamScale * 1.15f);
+            }
+
+            TrafficCarAI[] traffic = FindObjectsByType<TrafficCarAI>();
+            for (int i = 0; i < traffic.Length; i++)
+            {
+                AddHeadlightChild(traffic[i].transform, new Color(1f, 0.95f, 0.78f, alpha), beamScale);
+            }
+
+            PatrolCarAI[] patrols = FindObjectsByType<PatrolCarAI>();
+            for (int i = 0; i < patrols.Length; i++)
+            {
+                AddHeadlightChild(patrols[i].transform, new Color(0.86f, 0.94f, 1f, alpha * 1.2f), beamScale * 1.1f);
+            }
+        }
+
+        private void AddHeadlightChild(Transform parent, Color tint, float scale)
+        {
+            if (parent == null || parent.Find("HeadlightBeam") != null) return;
+
+            GameObject beam = new GameObject("HeadlightBeam");
+            beam.transform.SetParent(parent, false);
+            beam.transform.localPosition = new Vector3(0f, 1.35f, 0f);
+            beam.transform.localRotation = Quaternion.identity;
+            beam.transform.localScale = new Vector3(scale, scale * 1.25f, 1f);
+
+            SpriteRenderer sr = beam.AddComponent<SpriteRenderer>();
+            sr.sprite = headlightSprite;
+            sr.color = tint;
+            sr.sortingOrder = 2;
+        }
+
         private void SpawnSidewalkPedestrians()
         {
             GameObject container = new GameObject("SidewalkPedestrians");
             List<Vector3> anchors = new List<Vector3>();
 
-            GameObject[] allObjects = FindObjectsByType<GameObject>(FindObjectsSortMode.None);
+            GameObject[] allObjects = FindObjectsByType<GameObject>();
             for (int i = 0; i < allObjects.Length; i++)
             {
                 string n = allObjects[i].name;
@@ -117,11 +168,11 @@ namespace TaxiRush2D
                 new Color(0.95f, 0.52f, 0.24f, 1f)
             };
 
-            int count = Mathf.Min(14, Mathf.Max(8, anchors.Count * 2));
+            int count = Mathf.Min(16, Mathf.Max(10, anchors.Count * 2));
             for (int i = 0; i < count; i++)
             {
                 Vector3 basePos = anchors[i % anchors.Count];
-                Vector3 sideOffset = (i % 2 == 0) ? new Vector3(1.8f, 1.5f, 0f) : new Vector3(-1.8f, -1.5f, 0f);
+                Vector3 sideOffset = (i % 2 == 0) ? new Vector3(1.9f, 1.6f, 0f) : new Vector3(-1.9f, -1.6f, 0f);
                 Vector3 walkAxis = (i % 3 == 0) ? new Vector3(4.5f, 0f, 0f) : new Vector3(0f, 4.5f, 0f);
 
                 GameObject pedObj = new GameObject($"Pedestrian_{i + 1}");
@@ -129,12 +180,12 @@ namespace TaxiRush2D
                 SpriteRenderer sr = pedObj.AddComponent<SpriteRenderer>();
                 sr.sprite = personSprite;
                 sr.color = jacketColors[i % jacketColors.Length];
-                sr.sortingOrder = 4;
+                sr.sortingOrder = 5;
 
                 Vector3 startPos = basePos + sideOffset - walkAxis * 0.5f;
                 Vector3 endPos = basePos + sideOffset + walkAxis * 0.5f;
                 pedObj.transform.position = startPos;
-                pedObj.transform.localScale = new Vector3(0.75f, 0.75f, 1f);
+                pedObj.transform.localScale = new Vector3(0.82f, 0.82f, 1f);
 
                 pedestrians.Add(new PedestrianAgent
                 {
@@ -173,9 +224,21 @@ namespace TaxiRush2D
             waitingPassengerVisual = new GameObject("WaitingPassengerVisual");
             SpriteRenderer sr = waitingPassengerVisual.AddComponent<SpriteRenderer>();
             sr.sprite = personSprite;
-            sr.color = new Color(1f, 0.88f, 0.20f, 1f);
-            sr.sortingOrder = 6;
-            waitingPassengerVisual.transform.localScale = new Vector3(1.1f, 1.1f, 1f);
+            sr.color = new Color(1f, 0.88f, 0.16f, 1f);
+            sr.sortingOrder = 7;
+            waitingPassengerVisual.transform.localScale = new Vector3(1.25f, 1.25f, 1f);
+
+            GameObject labelObj = new GameObject("TaxiCallout");
+            labelObj.transform.SetParent(waitingPassengerVisual.transform, false);
+            labelObj.transform.localPosition = new Vector3(0f, 1.05f, 0f);
+            TextMeshPro tmp = labelObj.AddComponent<TextMeshPro>();
+            tmp.text = "TAXI!";
+            tmp.fontSize = 4.2f;
+            tmp.fontStyle = FontStyles.Bold;
+            tmp.alignment = TextAlignmentOptions.Center;
+            tmp.color = new Color(1f, 0.94f, 0.25f, 1f);
+            tmp.sortingOrder = 12;
+
             waitingPassengerVisual.SetActive(false);
         }
 
@@ -192,8 +255,8 @@ namespace TaxiRush2D
 
             if (!waitingPassengerVisual.activeSelf) waitingPassengerVisual.SetActive(true);
             float bob = Mathf.Sin(Time.time * 6f) * 0.14f;
-            waitingPassengerVisual.transform.position = passengerManager.ActiveTarget.position + new Vector3(0.6f, 0.6f + bob, 0f);
-            waitingPassengerVisual.transform.rotation = Quaternion.Euler(0f, 0f, Mathf.Sin(Time.time * 5f) * 14f);
+            waitingPassengerVisual.transform.position = passengerManager.ActiveTarget.position + new Vector3(0.55f, 0.55f + bob, 0f);
+            waitingPassengerVisual.transform.rotation = Quaternion.Euler(0f, 0f, Mathf.Sin(Time.time * 5f) * 10f);
         }
 
         private Sprite BuildTopDownPersonSprite()
@@ -209,9 +272,7 @@ namespace TaxiRush2D
                 {
                     float dx = (x - 15.5f) / 16f;
                     float dy = (y - 15.5f) / 16f;
-                    // Shoulders oval
                     bool inBody = (dx * dx) / 0.36f + (dy * dy) / 0.18f <= 1f;
-                    // Head circle
                     bool inHead = (dx * dx + dy * dy) <= 0.11f;
                     if (inHead)
                     {
@@ -233,10 +294,45 @@ namespace TaxiRush2D
             return Sprite.Create(personTexture, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 32f);
         }
 
+        private Sprite BuildHeadlightSprite()
+        {
+            const int size = 64;
+            headlightTexture = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            headlightTexture.filterMode = FilterMode.Bilinear;
+            Color[] pixels = new Color[size * size];
+
+            for (int y = 0; y < size; y++)
+            {
+                float ny = y / (float)(size - 1); // 0 at bottom (car nose), 1 at top (far beam)
+                float halfWidth = Mathf.Lerp(0.14f, 0.48f, ny);
+                float fadeY = (1f - ny) * (1f - ny);
+                for (int x = 0; x < size; x++)
+                {
+                    float nx = Mathf.Abs((x / (float)(size - 1)) - 0.5f);
+                    if (nx <= halfWidth)
+                    {
+                        float edgeSoft = Mathf.Clamp01(1f - (nx / halfWidth));
+                        float alpha = fadeY * Mathf.Sqrt(edgeSoft) * 0.9f;
+                        pixels[y * size + x] = new Color(1f, 1f, 1f, alpha);
+                    }
+                    else
+                    {
+                        pixels[y * size + x] = Color.clear;
+                    }
+                }
+            }
+
+            headlightTexture.SetPixels(pixels);
+            headlightTexture.Apply();
+            return Sprite.Create(headlightTexture, new Rect(0, 0, size, size), new Vector2(0.5f, 0f), 32f);
+        }
+
         private void OnDestroy()
         {
             if (personSprite != null) Destroy(personSprite);
             if (personTexture != null) Destroy(personTexture);
+            if (headlightSprite != null) Destroy(headlightSprite);
+            if (headlightTexture != null) Destroy(headlightTexture);
         }
     }
 }

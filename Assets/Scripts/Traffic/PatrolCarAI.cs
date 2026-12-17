@@ -34,6 +34,9 @@ namespace TaxiRush2D
         private Rigidbody2D rb;
         private float lastDamageTime = -999f;
         private float lastSirenTime = -999f;
+        private SpriteRenderer sirenLightRenderer;
+        private Texture2D sirenLightTex;
+        private Sprite sirenLightSprite;
 
         private void Awake()
         {
@@ -47,6 +50,42 @@ namespace TaxiRush2D
         private void Start()
         {
             TryResolvePlayerTarget();
+            CreateSirenLightOverlay();
+        }
+
+        private void OnDestroy()
+        {
+            if (sirenLightSprite != null) Destroy(sirenLightSprite);
+            if (sirenLightTex != null) Destroy(sirenLightTex);
+        }
+
+        private void CreateSirenLightOverlay()
+        {
+            const int size = 32;
+            sirenLightTex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            Color[] px = new Color[size * size];
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = (x - 15.5f) / 16f;
+                    float dy = (y - 15.5f) / 16f;
+                    float dist = Mathf.Sqrt(dx * dx + dy * dy);
+                    float a = Mathf.Clamp01(1f - dist);
+                    px[y * size + x] = new Color(1f, 1f, 1f, a * a * 0.75f);
+                }
+            }
+            sirenLightTex.SetPixels(px);
+            sirenLightTex.Apply();
+            sirenLightSprite = Sprite.Create(sirenLightTex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 16f);
+
+            GameObject lightObj = new GameObject("PatrolSirenGlow");
+            lightObj.transform.SetParent(transform, false);
+            lightObj.transform.localPosition = Vector3.zero;
+            lightObj.transform.localScale = new Vector3(2.4f, 2.4f, 1f);
+            sirenLightRenderer = lightObj.AddComponent<SpriteRenderer>();
+            sirenLightRenderer.sprite = sirenLightSprite;
+            sirenLightRenderer.sortingOrder = 8;
         }
 
         private void Update()
@@ -57,6 +96,7 @@ namespace TaxiRush2D
             }
 
             UpdateChaseState();
+            UpdateSirenLight();
 
             if (rb == null)
             {
@@ -88,6 +128,17 @@ namespace TaxiRush2D
             {
                 playerTarget = playerObj.transform;
             }
+        }
+
+        private void UpdateSirenLight()
+        {
+            if (sirenLightRenderer == null) return;
+            float speed = IsChasing ? 12f : 3.5f;
+            bool redPhase = Mathf.Sin(Time.time * speed) >= 0f;
+            float alpha = IsChasing ? 0.85f : 0.35f;
+            sirenLightRenderer.color = redPhase
+                ? new Color(1f, 0.15f, 0.15f, alpha)
+                : new Color(0.15f, 0.45f, 1f, alpha);
         }
 
         private void UpdateChaseState()

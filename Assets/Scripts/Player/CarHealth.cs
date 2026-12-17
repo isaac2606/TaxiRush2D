@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using UnityEngine;
 
 namespace TaxiRush2D
@@ -18,6 +19,9 @@ namespace TaxiRush2D
         [SerializeField] private float crashCooldownSeconds = 0.45f;
 
         private float lastCrashTime = -10f;
+        private SpriteRenderer[] cachedRenderers;
+        private Color[] originalColors;
+        private Coroutine flashRoutine;
 
         public float CurrentHealth { get; private set; }
         public float HealthNormalized => maxHealth > 0f ? CurrentHealth / maxHealth : 0f;
@@ -28,6 +32,12 @@ namespace TaxiRush2D
         private void Awake()
         {
             CurrentHealth = maxHealth;
+            cachedRenderers = GetComponentsInChildren<SpriteRenderer>();
+            originalColors = new Color[cachedRenderers.Length];
+            for (int i = 0; i < cachedRenderers.Length; i++)
+            {
+                originalColors[i] = cachedRenderers[i].color;
+            }
         }
 
         private void Start()
@@ -41,6 +51,8 @@ namespace TaxiRush2D
 
             CurrentHealth = Mathf.Max(0f, CurrentHealth - amount);
             OnHealthChanged?.Invoke(HealthNormalized);
+            CameraFollow.Instance?.TriggerShake(0.20f, Mathf.Clamp(amount * 0.015f, 0.14f, 0.42f));
+            TriggerDamageFlash();
 
             if (CurrentHealth <= 0f)
             {
@@ -70,6 +82,12 @@ namespace TaxiRush2D
                 return;
             }
 
+            // TestingTable T08: PatrolCarAI applies its own controlled contactDamage with cooldown.
+            if (collision.collider != null && collision.collider.GetComponentInParent<PatrolCarAI>() != null)
+            {
+                return;
+            }
+
             float impactSpeed = collision.relativeVelocity.magnitude;
 
             if (impactSpeed < minCrashSpeed)
@@ -83,6 +101,30 @@ namespace TaxiRush2D
             TakeDamage(damage);
 
             AudioManager.Instance?.PlayCrash();
+        }
+
+        private void TriggerDamageFlash()
+        {
+            if (!gameObject.activeInHierarchy || cachedRenderers == null || cachedRenderers.Length == 0) return;
+            if (flashRoutine != null) StopCoroutine(flashRoutine);
+            flashRoutine = StartCoroutine(DamageFlashCoroutine());
+        }
+
+        private IEnumerator DamageFlashCoroutine()
+        {
+            Color hitColor = new Color(1f, 0.35f, 0.35f, 1f);
+            for (int i = 0; i < cachedRenderers.Length; i++)
+            {
+                if (cachedRenderers[i] != null) cachedRenderers[i].color = hitColor;
+            }
+
+            yield return new WaitForSeconds(0.14f);
+
+            for (int i = 0; i < cachedRenderers.Length; i++)
+            {
+                if (cachedRenderers[i] != null) cachedRenderers[i].color = originalColors[i];
+            }
+            flashRoutine = null;
         }
     }
 }

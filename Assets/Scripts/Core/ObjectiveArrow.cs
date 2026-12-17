@@ -17,8 +17,8 @@ namespace TaxiRush2D
 
         [Header("Motion & Placement")]
         [SerializeField] private float rotationSpeed = 540f;
-        [SerializeField] private float heightAbovePlayer = 1.35f;
-        [SerializeField] private float baseScale = 0.72f;
+        [SerializeField] private float heightAbovePlayer = 1.55f;
+        [SerializeField] private float baseScale = 0.92f;
 
         [Header("Visual Style")]
         [SerializeField] private Color pickupColor = new Color(0.18f, 0.95f, 0.45f, 1f);
