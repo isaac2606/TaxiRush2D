@@ -41,6 +41,8 @@ namespace TaxiRush2D
         private Camera mainCam;
         private TMP_Text objectiveStatusText;
         private TMP_Text speedText;
+        private GameObject patienceBarRoot;
+        private Image patienceBarFill;
         private RectTransform offscreenIndicatorRect;
         private Image offscreenIndicatorImage;
         private Texture2D edgeArrowTexture;
@@ -138,6 +140,31 @@ namespace TaxiRush2D
                 objectiveStatusText = tmp;
             }
 
+            if (patienceBarRoot == null)
+            {
+                patienceBarRoot = new GameObject("PatienceBarBg", typeof(RectTransform), typeof(Image));
+                patienceBarRoot.transform.SetParent(transform, false);
+                RectTransform bgRect = patienceBarRoot.GetComponent<RectTransform>();
+                bgRect.anchorMin = new Vector2(0.5f, 1f);
+                bgRect.anchorMax = new Vector2(0.5f, 1f);
+                bgRect.pivot = new Vector2(0.5f, 1f);
+                bgRect.anchoredPosition = new Vector2(0f, -124f);
+                bgRect.sizeDelta = new Vector2(320f, 14f);
+                Image bgImg = patienceBarRoot.GetComponent<Image>();
+                bgImg.color = new Color(0.08f, 0.10f, 0.14f, 0.85f);
+
+                GameObject fillObj = new GameObject("Fill", typeof(RectTransform), typeof(Image));
+                fillObj.transform.SetParent(patienceBarRoot.transform, false);
+                RectTransform fillRect = fillObj.GetComponent<RectTransform>();
+                fillRect.anchorMin = Vector2.zero;
+                fillRect.anchorMax = Vector2.one;
+                fillRect.offsetMin = new Vector2(2f, 2f);
+                fillRect.offsetMax = new Vector2(-2f, -2f);
+                patienceBarFill = fillObj.GetComponent<Image>();
+                patienceBarFill.color = new Color(0.22f, 0.90f, 1f, 1f);
+                patienceBarRoot.SetActive(false);
+            }
+
             if (speedText == null)
             {
                 GameObject obj = new GameObject("SpeedometerText", typeof(RectTransform), typeof(TextMeshProUGUI));
@@ -202,23 +229,50 @@ namespace TaxiRush2D
         private void UpdateObjectiveStatus()
         {
             if (objectiveStatusText == null) return;
-            if (passengerManager == null) passengerManager = FindFirstObjectByType<PassengerManager>();
+            if (passengerManager == null) passengerManager = UnityCompat.FindFirst<PassengerManager>();
             if (passengerManager == null || passengerManager.ActiveTarget == null)
             {
                 objectiveStatusText.text = "";
+                if (patienceBarRoot != null) patienceBarRoot.SetActive(false);
                 return;
             }
 
             if (passengerManager.HasPassenger)
             {
                 int sec = Mathf.CeilToInt(passengerManager.DeliveryTimeRemaining);
-                objectiveStatusText.text = $"DROP OFF PASSENGER ({sec}s)";
-                objectiveStatusText.color = new Color(0.22f, 0.90f, 1f, 1f);
+                objectiveStatusText.text = $"DROP OFF AT CYAN BAY ({sec}s)";
+                objectiveStatusText.color = new Color(0.22f, 0.92f, 1f, 1f);
+
+                if (patienceBarRoot != null && patienceBarFill != null)
+                {
+                    patienceBarRoot.SetActive(true);
+                    float norm = passengerManager.DeliveryPatienceNormalized;
+                    patienceBarFill.rectTransform.anchorMax = new Vector2(Mathf.Clamp01(norm), 1f);
+                    patienceBarFill.color = norm <= 0.25f
+                        ? new Color(0.96f, 0.24f, 0.24f, 1f)
+                        : (norm <= 0.55f ? new Color(0.98f, 0.78f, 0.18f, 1f) : new Color(0.22f, 0.92f, 0.45f, 1f));
+                }
             }
             else
             {
-                objectiveStatusText.text = "FIND PASSENGER";
-                objectiveStatusText.color = new Color(0.28f, 0.96f, 0.48f, 1f);
+                float bp = passengerManager.BoardingProgress;
+                if (bp > 0.01f)
+                {
+                    objectiveStatusText.text = $"BOARDING PASSENGER... {Mathf.RoundToInt(bp * 100f)}%";
+                    objectiveStatusText.color = new Color(1f, 0.92f, 0.22f, 1f);
+                    if (patienceBarRoot != null && patienceBarFill != null)
+                    {
+                        patienceBarRoot.SetActive(true);
+                        patienceBarFill.rectTransform.anchorMax = new Vector2(Mathf.Clamp01(bp), 1f);
+                        patienceBarFill.color = new Color(0.28f, 0.98f, 0.48f, 1f);
+                    }
+                }
+                else
+                {
+                    objectiveStatusText.text = "PICK UP PASSENGER (STOP IN GREEN ZONE)";
+                    objectiveStatusText.color = new Color(0.28f, 0.98f, 0.48f, 1f);
+                    if (patienceBarRoot != null) patienceBarRoot.SetActive(false);
+                }
             }
         }
 

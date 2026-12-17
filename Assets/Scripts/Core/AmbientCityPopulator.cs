@@ -13,10 +13,14 @@ namespace TaxiRush2D
     {
         private PassengerManager passengerManager;
         private GameObject waitingPassengerVisual;
+        private GameObject targetBayVisual;
+        private SpriteRenderer targetBayRenderer;
         private Texture2D personTexture;
         private Sprite personSprite;
         private Texture2D headlightTexture;
         private Sprite headlightSprite;
+        private Texture2D bayTexture;
+        private Sprite baySprite;
 
         private readonly List<PedestrianAgent> pedestrians = new List<PedestrianAgent>();
 
@@ -44,10 +48,12 @@ namespace TaxiRush2D
             passengerManager = UnityCompat.FindFirst<PassengerManager>();
             personSprite = BuildTopDownPersonSprite();
             headlightSprite = BuildHeadlightSprite();
+            baySprite = BuildTargetBaySprite();
 
             PopulateExtraTraffic();
             SpawnSidewalkPedestrians();
             CreateWaitingPassengerVisual();
+            CreateTargetBayVisual();
             AttachVehicleHeadlights();
         }
 
@@ -55,6 +61,7 @@ namespace TaxiRush2D
         {
             UpdatePedestrians();
             UpdateWaitingPassenger();
+            UpdateTargetBayVisual();
         }
 
         private void PopulateExtraTraffic()
@@ -62,7 +69,8 @@ namespace TaxiRush2D
             TrafficCarAI[] existingCars = UnityCompat.FindAll<TrafficCarAI>();
             if (existingCars == null || existingCars.Length == 0) return;
 
-            int targetTotalCars = 8;
+            string sceneName = SceneManager.GetActiveScene().name;
+            int targetTotalCars = sceneName.Contains("Level3") ? 9 : (sceneName.Contains("Level2") ? 7 : 5);
             int spawned = 0;
             int pass = 1;
 
@@ -254,9 +262,74 @@ namespace TaxiRush2D
             }
 
             if (!waitingPassengerVisual.activeSelf) waitingPassengerVisual.SetActive(true);
-            float bob = Mathf.Sin(Time.time * 6f) * 0.14f;
-            waitingPassengerVisual.transform.position = passengerManager.ActiveTarget.position + new Vector3(0.55f, 0.55f + bob, 0f);
-            waitingPassengerVisual.transform.rotation = Quaternion.Euler(0f, 0f, Mathf.Sin(Time.time * 5f) * 10f);
+            if (waitingPassengerVisual.activeSelf)
+            {
+                float bob = Mathf.Sin(Time.time * 6f) * 0.14f;
+                waitingPassengerVisual.transform.position = passengerManager.ActiveTarget.position + new Vector3(0.55f, 0.55f + bob, 0f);
+                waitingPassengerVisual.transform.rotation = Quaternion.Euler(0f, 0f, Mathf.Sin(Time.time * 5f) * 10f);
+            }
+        }
+
+        private void CreateTargetBayVisual()
+        {
+            targetBayVisual = new GameObject("GlowingTargetBay");
+            targetBayRenderer = targetBayVisual.AddComponent<SpriteRenderer>();
+            targetBayRenderer.sprite = baySprite;
+            targetBayRenderer.sortingOrder = 1;
+            targetBayVisual.transform.localScale = new Vector3(3.4f, 3.4f, 1f);
+            targetBayVisual.SetActive(false);
+        }
+
+        private void UpdateTargetBayVisual()
+        {
+            if (targetBayVisual == null) return;
+            if (passengerManager == null) passengerManager = UnityCompat.FindFirst<PassengerManager>();
+
+            if (passengerManager == null || passengerManager.ActiveTarget == null)
+            {
+                if (targetBayVisual.activeSelf) targetBayVisual.SetActive(false);
+                return;
+            }
+
+            if (!targetBayVisual.activeSelf) targetBayVisual.SetActive(true);
+            targetBayVisual.transform.position = passengerManager.ActiveTarget.position;
+            float pulse = 1f + 0.12f * Mathf.Sin(Time.time * 5.5f);
+            targetBayVisual.transform.localScale = new Vector3(3.5f * pulse, 3.5f * pulse, 1f);
+
+            if (targetBayRenderer != null)
+            {
+                targetBayRenderer.color = passengerManager.HasPassenger
+                    ? new Color(0.12f, 0.90f, 1f, 0.78f)
+                    : new Color(0.18f, 0.96f, 0.45f, 0.75f);
+            }
+        }
+
+        private Sprite BuildTargetBaySprite()
+        {
+            const int size = 64;
+            bayTexture = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            bayTexture.filterMode = FilterMode.Bilinear;
+            Color[] px = new Color[size * size];
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    bool border = x < 5 || x >= size - 5 || y < 5 || y >= size - 5;
+                    bool innerBorder = (x >= 8 && x < 10) || (x >= size - 10 && x < size - 8) || (y >= 8 && y < 10) || (y >= size - 10 && y < size - 8);
+                    float dx = (x - 31.5f) / 32f;
+                    float dy = (y - 31.5f) / 32f;
+                    float r = Mathf.Sqrt(dx * dx + dy * dy);
+                    if (border)
+                        px[y * size + x] = new Color(1f, 1f, 1f, 0.95f);
+                    else if (innerBorder)
+                        px[y * size + x] = new Color(1f, 1f, 1f, 0.55f);
+                    else
+                        px[y * size + x] = new Color(1f, 1f, 1f, Mathf.Lerp(0.35f, 0.08f, Mathf.Clamp01(r)));
+                }
+            }
+            bayTexture.SetPixels(px);
+            bayTexture.Apply();
+            return Sprite.Create(bayTexture, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 64f);
         }
 
         private Sprite BuildTopDownPersonSprite()
@@ -333,6 +406,8 @@ namespace TaxiRush2D
             if (personTexture != null) Destroy(personTexture);
             if (headlightSprite != null) Destroy(headlightSprite);
             if (headlightTexture != null) Destroy(headlightTexture);
+            if (baySprite != null) Destroy(baySprite);
+            if (bayTexture != null) Destroy(bayTexture);
         }
     }
 }

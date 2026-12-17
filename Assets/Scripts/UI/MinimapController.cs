@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -5,20 +6,14 @@ namespace TaxiRush2D
 {
     /// <summary>
     /// Owner: Mohamed Ishak Sakkej (SWE2409143)
-    /// Smoothly follows the player taxi with a top-down orthographic minimap camera
-    /// that outputs to a RenderTexture displayed on the HUD RawImage, and renders
-    /// crisp UI radar dots inside the minimap frame (never overlapping the main camera).
+    /// Clean GTA-style 2D radar minimap showing the player taxi, active pickup/drop-off target,
+    /// nearby civilian traffic blips, and police patrol car blips.
     /// </summary>
     public class MinimapController : MonoBehaviour
     {
-        [Header("Target & Camera Settings")]
+        [Header("Radar Settings")]
         [SerializeField] private Transform playerTransform;
-        [SerializeField] private float cameraZOffset = -20f;
-        [SerializeField] private float orthographicSize = 24f;
-        [SerializeField] private bool followSmoothly = true;
-        [SerializeField] private float followSpeed = 12f;
-        [SerializeField] private bool lockNorthUp = true;
-        [SerializeField] private Color minimapBackground = new Color(0.14f, 0.17f, 0.22f, 1f);
+        [SerializeField] private float radarRange = 28f;
 
         private Camera minimapCamera;
         private PassengerManager passengerManager;
@@ -27,15 +22,20 @@ namespace TaxiRush2D
         private RectTransform targetDotRect;
         private Image targetDotImage;
 
+        private readonly List<RectTransform> trafficBlips = new List<RectTransform>();
+        private readonly List<RectTransform> patrolBlips = new List<RectTransform>();
+        private Texture2D radarBgTex;
+        private Sprite radarBgSprite;
+        private Texture2D arrowTex;
+        private Sprite arrowSprite;
+
         private void Awake()
         {
             minimapCamera = GetComponent<Camera>();
             if (minimapCamera != null)
             {
-                minimapCamera.orthographic = true;
-                minimapCamera.orthographicSize = Mathf.Max(8f, orthographicSize);
-                minimapCamera.clearFlags = CameraClearFlags.SolidColor;
-                minimapCamera.backgroundColor = minimapBackground;
+                // Disable noisy live camera render in favor of crisp GTA-style radar overlay.
+                minimapCamera.enabled = false;
             }
         }
 
@@ -43,7 +43,7 @@ namespace TaxiRush2D
         {
             ResolvePlayer();
             passengerManager = UnityCompat.FindFirst<PassengerManager>();
-            SetupHudRadarDots();
+            SetupGtaRadar();
         }
 
         private void ResolvePlayer()
@@ -61,143 +61,208 @@ namespace TaxiRush2D
             if (playerObj != null) playerTransform = playerObj.transform;
         }
 
-        private void SetupHudRadarDots()
+        private void SetupGtaRadar()
         {
-            if (UIManager.Instance == null) return;
+            if (minimapDisplayRect != null) return;
 
-            Transform displayTf = UIManager.Instance.transform.Find("MinimapFrame/MinimapDisplay");
-            if (displayTf == null) return;
+            GameObject displayObj = GameObject.Find("MinimapDisplay");
+            if (displayObj == null) return;
 
-            minimapDisplayRect = displayTf.GetComponent<RectTransform>();
+            minimapDisplayRect = displayObj.GetComponent<RectTransform>();
             if (minimapDisplayRect == null) return;
 
-            Sprite dotSprite = CreateCircleSprite(32);
+            // Replace RawImage texture with clean dark GTA radar background + subtle range rings
+            RawImage raw = displayObj.GetComponent<RawImage>();
+            radarBgTex = BuildRadarBackgroundTexture();
+            if (raw != null)
+            {
+                raw.texture = radarBgTex;
+                raw.color = Color.white;
+            }
 
-            playerDotRect = CreateHudDot("PlayerRadarDot", minimapDisplayRect, dotSprite, new Color(1f, 0.86f, 0.12f, 1f), 14f);
-            targetDotRect = CreateHudDot("TargetRadarDot", minimapDisplayRect, dotSprite, new Color(0.18f, 0.95f, 0.45f, 1f), 16f);
+            arrowSprite = BuildPlayerArrowSprite();
+            playerDotRect = CreateBlip("PlayerRadarArrow", new Color(1f, 0.88f, 0.14f, 1f), new Vector2(18f, 18f), arrowSprite);
+            targetDotRect = CreateBlip("TargetRadarDot", new Color(0.18f, 0.98f, 0.45f, 1f), new Vector2(16f, 16f), null);
             targetDotImage = targetDotRect.GetComponent<Image>();
             targetDotRect.gameObject.SetActive(false);
-        }
 
-        private static RectTransform CreateHudDot(string dotName, Transform parent, Sprite sprite, Color color, float sizePx)
-        {
-            GameObject obj = new GameObject(dotName, typeof(RectTransform), typeof(Image));
-            obj.transform.SetParent(parent, false);
-            RectTransform rect = obj.GetComponent<RectTransform>();
-            rect.anchorMin = new Vector2(0.5f, 0.5f);
-            rect.anchorMax = new Vector2(0.5f, 0.5f);
-            rect.pivot = new Vector2(0.5f, 0.5f);
-            rect.sizeDelta = new Vector2(sizePx, sizePx);
-            Image img = obj.GetComponent<Image>();
-            img.sprite = sprite;
-            img.color = color;
-            img.raycastTarget = false;
-            return rect;
-        }
-
-        private static Sprite CreateCircleSprite(int size)
-        {
-            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
-            float center = (size - 1) * 0.5f;
-            float radiusSq = center * center;
-            for (int y = 0; y < size; y++)
+            for (int i = 0; i < 10; i++)
             {
-                for (int x = 0; x < size; x++)
-                {
-                    float dx = x - center;
-                    float dy = y - center;
-                    float distSq = dx * dx + dy * dy;
-                    if (distSq <= radiusSq)
-                    {
-                        bool isBorder = distSq >= radiusSq * 0.68f;
-                        tex.SetPixel(x, y, isBorder ? new Color(0.06f, 0.08f, 0.12f, 1f) : Color.white);
-                    }
-                    else
-                    {
-                        tex.SetPixel(x, y, Color.clear);
-                    }
-                }
+                RectTransform tBlip = CreateBlip($"TrafficBlip_{i}", new Color(0.88f, 0.92f, 0.98f, 0.85f), new Vector2(8f, 8f), null);
+                tBlip.gameObject.SetActive(false);
+                trafficBlips.Add(tBlip);
             }
-            tex.Apply();
-            return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), size);
+
+            for (int i = 0; i < 4; i++)
+            {
+                RectTransform pBlip = CreateBlip($"PatrolBlip_{i}", new Color(1f, 0.22f, 0.25f, 0.95f), new Vector2(11f, 11f), null);
+                pBlip.gameObject.SetActive(false);
+                patrolBlips.Add(pBlip);
+            }
+        }
+
+        private RectTransform CreateBlip(string blipName, Color color, Vector2 size, Sprite sprite)
+        {
+            Transform existing = minimapDisplayRect.Find(blipName);
+            GameObject obj = existing != null
+                ? existing.gameObject
+                : new GameObject(blipName, typeof(RectTransform), typeof(Image));
+            obj.transform.SetParent(minimapDisplayRect, false);
+
+            RectTransform rt = obj.GetComponent<RectTransform>();
+            rt.anchorMin = new Vector2(0.5f, 0.5f);
+            rt.anchorMax = new Vector2(0.5f, 0.5f);
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.sizeDelta = size;
+            rt.anchoredPosition = Vector2.zero;
+
+            Image img = obj.GetComponent<Image>();
+            img.color = color;
+            img.sprite = sprite;
+            img.raycastTarget = false;
+            return rt;
         }
 
         private void LateUpdate()
         {
-            if (lockNorthUp)
-            {
-                transform.rotation = Quaternion.identity;
-            }
-
             if (playerTransform == null) ResolvePlayer();
-            if (passengerManager == null) passengerManager = FindFirstObjectByType<PassengerManager>();
-            if (minimapDisplayRect == null) SetupHudRadarDots();
+            if (passengerManager == null) passengerManager = UnityCompat.FindFirst<PassengerManager>();
+            if (minimapDisplayRect == null) SetupGtaRadar();
+            if (playerTransform == null || minimapDisplayRect == null) return;
 
-            if (playerTransform != null)
+            float halfW = minimapDisplayRect.rect.width * 0.5f - 10f;
+            float halfH = minimapDisplayRect.rect.height * 0.5f - 10f;
+            Vector2 playerPos = playerTransform.position;
+
+            if (playerDotRect != null)
             {
-                Vector3 targetPosition = new Vector3(
-                    playerTransform.position.x,
-                    playerTransform.position.y,
-                    cameraZOffset
-                );
-
-                transform.position = followSmoothly
-                    ? Vector3.Lerp(transform.position, targetPosition, followSpeed * Time.deltaTime)
-                    : targetPosition;
+                playerDotRect.anchoredPosition = Vector2.zero;
+                playerDotRect.localRotation = Quaternion.Euler(0f, 0f, playerTransform.eulerAngles.z);
             }
 
-            UpdateHudRadarDots();
-        }
-
-        private void UpdateHudRadarDots()
-        {
-            if (minimapCamera == null || minimapDisplayRect == null) return;
-
-            Vector2 mapSize = minimapDisplayRect.rect.size;
-            float halfW = mapSize.x * 0.44f;
-            float halfH = mapSize.y * 0.44f;
-
-            if (playerDotRect != null && playerTransform != null)
+            // Active Pickup / Drop-Off Beacon
+            if (targetDotRect != null)
             {
-                Vector3 vp = minimapCamera.WorldToViewportPoint(playerTransform.position);
-                float px = Mathf.Clamp((vp.x - 0.5f) * mapSize.x, -halfW, halfW);
-                float py = Mathf.Clamp((vp.y - 0.5f) * mapSize.y, -halfH, halfH);
-                playerDotRect.anchoredPosition = new Vector2(px, py);
-            }
-
-            if (targetDotRect != null && passengerManager != null && passengerManager.ActiveTarget != null)
-            {
-                targetDotRect.gameObject.SetActive(true);
-                Vector3 vp = minimapCamera.WorldToViewportPoint(passengerManager.ActiveTarget.position);
-                float tx = Mathf.Clamp((vp.x - 0.5f) * mapSize.x, -halfW, halfW);
-                float ty = Mathf.Clamp((vp.y - 0.5f) * mapSize.y, -halfH, halfH);
-                targetDotRect.anchoredPosition = new Vector2(tx, ty);
-
-                if (targetDotImage != null)
+                if (passengerManager != null && passengerManager.ActiveTarget != null)
                 {
-                    targetDotImage.color = passengerManager.HasPassenger
-                        ? new Color(0.18f, 0.85f, 1f, 1f)  // Cyan = Drop-off
-                        : new Color(0.18f, 0.95f, 0.45f, 1f); // Green = Pickup
+                    targetDotRect.gameObject.SetActive(true);
+                    Vector2 delta = (Vector2)passengerManager.ActiveTarget.position - playerPos;
+                    Vector2 norm = new Vector2(delta.x / radarRange, delta.y / radarRange);
+                    norm = Vector2.ClampMagnitude(norm, 1f);
+                    targetDotRect.anchoredPosition = new Vector2(norm.x * halfW, norm.y * halfH);
+
+                    float pulse = 1f + 0.22f * Mathf.Sin(Time.time * 7f);
+                    targetDotRect.localScale = Vector3.one * pulse;
+                    if (targetDotImage != null)
+                    {
+                        targetDotImage.color = passengerManager.HasPassenger
+                            ? new Color(0.18f, 0.90f, 1f, 1f)
+                            : new Color(0.22f, 0.98f, 0.45f, 1f);
+                    }
+                }
+                else
+                {
+                    targetDotRect.gameObject.SetActive(false);
                 }
             }
-            else if (targetDotRect != null)
+
+            // Traffic blips
+            TrafficCarAI[] cars = UnityCompat.FindAll<TrafficCarAI>();
+            for (int i = 0; i < trafficBlips.Count; i++)
             {
-                targetDotRect.gameObject.SetActive(false);
+                if (i < cars.Length && cars[i] != null)
+                {
+                    Vector2 delta = (Vector2)cars[i].transform.position - playerPos;
+                    if (delta.magnitude <= radarRange)
+                    {
+                        trafficBlips[i].gameObject.SetActive(true);
+                        Vector2 norm = new Vector2(delta.x / radarRange, delta.y / radarRange);
+                        trafficBlips[i].anchoredPosition = new Vector2(norm.x * halfW, norm.y * halfH);
+                        continue;
+                    }
+                }
+                trafficBlips[i].gameObject.SetActive(false);
+            }
+
+            // Patrol blips (flashing red/blue)
+            PatrolCarAI[] patrols = UnityCompat.FindAll<PatrolCarAI>();
+            for (int i = 0; i < patrolBlips.Count; i++)
+            {
+                if (i < patrols.Length && patrols[i] != null)
+                {
+                    Vector2 delta = (Vector2)patrols[i].transform.position - playerPos;
+                    if (delta.magnitude <= radarRange * 1.2f)
+                    {
+                        patrolBlips[i].gameObject.SetActive(true);
+                        Vector2 norm = Vector2.ClampMagnitude(new Vector2(delta.x / radarRange, delta.y / radarRange), 1f);
+                        patrolBlips[i].anchoredPosition = new Vector2(norm.x * halfW, norm.y * halfH);
+                        Image img = patrolBlips[i].GetComponent<Image>();
+                        if (img != null)
+                        {
+                            img.color = Mathf.Sin(Time.time * 10f) >= 0f
+                                ? new Color(1f, 0.2f, 0.2f, 1f)
+                                : new Color(0.2f, 0.55f, 1f, 1f);
+                        }
+                        continue;
+                    }
+                }
+                patrolBlips[i].gameObject.SetActive(false);
             }
         }
 
-        public void SetTarget(Transform target)
+        private Texture2D BuildRadarBackgroundTexture()
         {
-            playerTransform = target;
+            const int size = 128;
+            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.filterMode = FilterMode.Bilinear;
+            Color bg = new Color(0.08f, 0.12f, 0.18f, 0.96f);
+            Color gridCol = new Color(0.18f, 0.28f, 0.40f, 0.75f);
+            Color ringCol = new Color(0.28f, 0.46f, 0.64f, 0.65f);
+
+            Color[] px = new Color[size * size];
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    Color c = bg;
+                    if (x % 32 == 0 || y % 32 == 0) c = gridCol;
+                    float dx = (x - 63.5f) / 64f;
+                    float dy = (y - 63.5f) / 64f;
+                    float r = Mathf.Sqrt(dx * dx + dy * dy);
+                    if (Mathf.Abs(r - 0.45f) < 0.02f || Mathf.Abs(r - 0.88f) < 0.02f) c = ringCol;
+                    px[y * size + x] = c;
+                }
+            }
+            tex.SetPixels(px);
+            tex.Apply();
+            return tex;
         }
 
-        public void SetZoom(float size)
+        private Sprite BuildPlayerArrowSprite()
         {
-            orthographicSize = Mathf.Max(8f, size);
-            if (minimapCamera != null)
+            const int size = 32;
+            arrowTex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            Color[] px = new Color[size * size];
+            for (int y = 0; y < size; y++)
             {
-                minimapCamera.orthographicSize = orthographicSize;
+                float ny = y / (float)(size - 1);
+                float halfW = (1f - ny) * 0.42f;
+                for (int x = 0; x < size; x++)
+                {
+                    float nx = Mathf.Abs((x / (float)(size - 1)) - 0.5f);
+                    px[y * size + x] = nx <= halfW && ny >= 0.1f ? Color.white : Color.clear;
+                }
             }
+            arrowTex.SetPixels(px);
+            arrowTex.Apply();
+            return Sprite.Create(arrowTex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 32f);
+        }
+
+        private void OnDestroy()
+        {
+            if (radarBgTex != null) Destroy(radarBgTex);
+            if (arrowSprite != null) Destroy(arrowSprite);
+            if (arrowTex != null) Destroy(arrowTex);
         }
     }
 }

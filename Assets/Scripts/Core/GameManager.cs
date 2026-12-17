@@ -144,6 +144,16 @@ namespace TaxiRush2D
         }
 
         /// <summary>
+        /// Deducts a fare penalty (e.g. crash or pedestrian hit), clamping at $0.
+        /// </summary>
+        public void DeductFare(int penalty)
+        {
+            if (!IsGameActive || penalty <= 0) return;
+            CurrentFare = Mathf.Max(0, CurrentFare - penalty);
+            OnFareUpdated?.Invoke(CurrentFare, targetFareQuota);
+        }
+
+        /// <summary>
         /// Resets the Speed Combo multiplier back to x1 when a passenger delivery timer expires.
         /// </summary>
         public void ResetCombo()

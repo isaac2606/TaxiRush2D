@@ -29,7 +29,8 @@ namespace TaxiRush2D
         {
             if (Instance != null && Instance != this)
             {
-                Destroy(gameObject);
+                // Destroy ONLY this duplicate component, never the GameObject (which may be HUDCanvas).
+                Destroy(this);
                 return;
             }
             Instance = this;

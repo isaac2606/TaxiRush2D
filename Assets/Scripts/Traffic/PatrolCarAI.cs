@@ -19,6 +19,7 @@ namespace TaxiRush2D
         [SerializeField] private float turnSpeed = 6f;
 
         [Header("Detection & Combat")]
+        [SerializeField] private bool allowChase = true;
         [SerializeField] private float detectionRadius = 7f;
         [SerializeField] private float loseTargetRadius = 14f;
         [SerializeField] private float contactDamage = 20f;
@@ -112,8 +113,15 @@ namespace TaxiRush2D
             }
         }
 
+        public void SetAllowChase(bool canChase)
+        {
+            allowChase = canChase;
+            if (!allowChase) IsChasing = false;
+        }
+
         public void AlertPatrol()
         {
+            if (!allowChase) return;
             if (!IsChasing)
             {
                 IsChasing = true;
@@ -143,7 +151,7 @@ namespace TaxiRush2D
 
         private void UpdateChaseState()
         {
-            if (playerTarget == null) return;
+            if (!allowChase || playerTarget == null) return;
 
             float sqrDist = ((Vector2)playerTarget.position - (Vector2)transform.position).sqrMagnitude;
 

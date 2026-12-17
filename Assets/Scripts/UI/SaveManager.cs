@@ -113,6 +113,12 @@ namespace TaxiRush2D
             return 1;
         }
 
+        public void UnlockAllLevels()
+        {
+            PlayerPrefs.SetInt(UnlockedLevelKey, 3);
+            PlayerPrefs.Save();
+        }
+
         public void ResetAllProgress()
         {
             PlayerPrefs.DeleteKey(UnlockedLevelKey);

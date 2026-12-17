@@ -96,11 +96,53 @@ namespace TaxiRush2D
             }
 
             lastCrashTime = Time.time;
-            float damage = Mathf.Min(28f, impactSpeed * damagePerSpeedUnit);
+            float damage = Mathf.Min(25f, impactSpeed * damagePerSpeedUnit);
 
             TakeDamage(damage);
+            GameManager.Instance?.DeductFare(10);
+            UnityCompat.FindFirst<PassengerManager>()?.NotifyCrash();
+            SpawnCrashSparks(collision.contactCount > 0 ? (Vector3)collision.GetContact(0).point : transform.position);
 
             AudioManager.Instance?.PlayCrash();
+        }
+
+        private void SpawnCrashSparks(Vector3 hitPos)
+        {
+            for (int i = 0; i < 8; i++)
+            {
+                GameObject spark = new GameObject("CrashSpark");
+                spark.transform.position = hitPos;
+                SpriteRenderer sr = spark.AddComponent<SpriteRenderer>();
+                sr.sortingOrder = 14;
+                sr.color = (i % 2 == 0) ? new Color(1f, 0.85f, 0.25f, 1f) : new Color(1f, 0.45f, 0.12f, 1f);
+                Texture2D t = new Texture2D(4, 4);
+                Color[] c = new Color[16];
+                for (int k = 0; k < 16; k++) c[k] = Color.white;
+                t.SetPixels(c);
+                t.Apply();
+                sr.sprite = Sprite.Create(t, new Rect(0, 0, 4, 4), new Vector2(0.5f, 0.5f), 16f);
+                spark.transform.localScale = Vector3.one * 0.65f;
+                StartCoroutine(AnimateSpark(spark, sr, t));
+            }
+        }
+
+        private IEnumerator AnimateSpark(GameObject spark, SpriteRenderer sr, Texture2D tex)
+        {
+            Vector3 vel = (Vector3)(UnityEngine.Random.insideUnitCircle.normalized * UnityEngine.Random.Range(3.5f, 7.5f));
+            float elapsed = 0f;
+            const float life = 0.28f;
+            while (elapsed < life && spark != null)
+            {
+                elapsed += Time.deltaTime;
+                spark.transform.position += vel * Time.deltaTime;
+                vel *= 0.90f;
+                Color col = sr.color;
+                col.a = 1f - (elapsed / life);
+                sr.color = col;
+                yield return null;
+            }
+            if (spark != null) Destroy(spark);
+            if (tex != null) Destroy(tex);
         }
 
         private void TriggerDamageFlash()

@@ -19,19 +19,30 @@ namespace TaxiRush2D
         [SerializeField] private int baseFareReward = 75;
 
         [Header("Delivery Settings")]
-        [SerializeField] private float deliveryTimeLimit = 25f;
-        [SerializeField] private float zoneRadius = 1.5f;
+        [SerializeField] private float deliveryTimeLimit = 28f;
+        [SerializeField] private float zoneRadius = 2.2f;
+        [SerializeField] private float requiredStopTime = 0.75f;
+        [SerializeField] private float maxBoardingSpeed = 3.5f;
 
         [Header("Zone Visual Feedback")]
         [SerializeField] private bool showZoneIndicator = true;
-        [SerializeField] private Color pickupZoneColor = new Color(0.18f, 0.95f, 0.45f, 0.85f);
-        [SerializeField] private Color dropOffZoneColor = new Color(0.18f, 0.85f, 1f, 0.85f);
+        [SerializeField] private Color pickupZoneColor = new Color(0.18f, 0.95f, 0.45f, 0.92f);
+        [SerializeField] private Color dropOffZoneColor = new Color(0.18f, 0.88f, 1f, 0.95f);
 
         public Transform ActiveTarget { get; private set; }
         public bool HasPassenger { get; private set; }
         public float DeliveryTimeRemaining => HasPassenger
             ? Mathf.Max(0f, deliveryTimeLimit - (Time.time - deliveryStartTime))
             : 0f;
+        public float DeliveryPatienceNormalized => HasPassenger && deliveryTimeLimit > 0f
+            ? Mathf.Clamp01(DeliveryTimeRemaining / deliveryTimeLimit)
+            : 0f;
+        public float BoardingProgress => !HasPassenger && requiredStopTime > 0f
+            ? Mathf.Clamp01(boardingTimer / requiredStopTime)
+            : 0f;
+
+        private float boardingTimer;
+        private bool hadCrashDuringRide;
 
         private CircleCollider2D triggerZone;
         private SpriteRenderer zoneRenderer;
@@ -128,6 +139,8 @@ namespace TaxiRush2D
 
             Vector3 pickupPosition = ActiveTarget != null ? ActiveTarget.position : transform.position;
             HasPassenger = true;
+            boardingTimer = 0f;
+            hadCrashDuringRide = false;
             deliveryStartTime = Time.time;
             deliveryTimerExpired = false;
 
@@ -182,25 +195,56 @@ namespace TaxiRush2D
             }
         }
 
+        public void NotifyCrash()
+        {
+            if (HasPassenger) hadCrashDuringRide = true;
+        }
+
         private void OnTriggerEnter2D(Collider2D other)
         {
             if (GameManager.Instance != null && !GameManager.Instance.IsGameActive) return;
             if (ActiveTarget == null || !IsPlayerCollider(other)) return;
 
-            float maxAllowedDist = (triggerZone != null ? triggerZone.radius : zoneRadius) + 2f;
+            float maxAllowedDist = (triggerZone != null ? triggerZone.radius : zoneRadius) + 2.5f;
             if (Vector2.Distance(other.transform.position, ActiveTarget.position) > maxAllowedDist)
             {
                 return;
             }
 
-            if (!HasPassenger)
+            if (HasPassenger)
             {
-                OnPassengerPickedUp();
+                bool fastAndClean = (Time.time - deliveryStartTime) <= deliveryTimeLimit && !hadCrashDuringRide;
+                OnPassengerDroppedOff(fastAndClean);
+            }
+        }
+
+        private void OnTriggerStay2D(Collider2D other)
+        {
+            if (GameManager.Instance != null && !GameManager.Instance.IsGameActive) return;
+            if (ActiveTarget == null || HasPassenger || !IsPlayerCollider(other)) return;
+
+            Rigidbody2D rb = other.attachedRigidbody != null ? other.attachedRigidbody : other.GetComponentInParent<Rigidbody2D>();
+            float speed = rb != null ? UnityCompat.GetVelocity(rb).magnitude : 0f;
+
+            if (speed <= maxBoardingSpeed)
+            {
+                boardingTimer += Time.deltaTime;
+                if (boardingTimer >= requiredStopTime)
+                {
+                    OnPassengerPickedUp();
+                }
             }
             else
             {
-                bool fast = (Time.time - deliveryStartTime) <= deliveryTimeLimit;
-                OnPassengerDroppedOff(fast);
+                boardingTimer = Mathf.Max(0f, boardingTimer - Time.deltaTime * 0.5f);
+            }
+        }
+
+        private void OnTriggerExit2D(Collider2D other)
+        {
+            if (IsPlayerCollider(other))
+            {
+                boardingTimer = 0f;
             }
         }
 
