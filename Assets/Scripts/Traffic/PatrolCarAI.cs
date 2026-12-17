@@ -221,7 +221,7 @@ namespace TaxiRush2D
             {
                 rb.MoveRotation(nextAngle);
                 Vector2 forward = new Vector2(-Mathf.Sin(nextAngle * Mathf.Deg2Rad), Mathf.Cos(nextAngle * Mathf.Deg2Rad));
-                rb.linearVelocity = forward * speed;
+                UnityCompat.SetVelocity(rb, forward * speed);
             }
             else
             {
@@ -234,7 +234,7 @@ namespace TaxiRush2D
         {
             if (rb != null)
             {
-                rb.linearVelocity = Vector2.zero;
+                UnityCompat.SetVelocity(rb, Vector2.zero);
             }
         }
 

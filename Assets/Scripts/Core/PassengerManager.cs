@@ -345,7 +345,7 @@ namespace TaxiRush2D
             bool needDropOffs = dropOffPoints == null || dropOffPoints.Length == 0;
             if (!needPickups && !needDropOffs) return;
 
-            Transform[] allTransforms = FindObjectsByType<Transform>();
+            Transform[] allTransforms = UnityCompat.FindAll<Transform>();
             List<Transform> foundPickups = new List<Transform>();
             List<Transform> foundDropOffs = new List<Transform>();
 

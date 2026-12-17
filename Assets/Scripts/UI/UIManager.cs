@@ -68,7 +68,7 @@ namespace TaxiRush2D
 
             EnsureOptionalHudLabels();
             BindEvents();
-            passengerManager = FindFirstObjectByType<PassengerManager>();
+            passengerManager = UnityCompat.FindFirst<PassengerManager>();
             mainCam = Camera.main;
             if (boundTaxi != null) boundTaxiRb = boundTaxi.GetComponent<Rigidbody2D>();
         }
@@ -225,7 +225,7 @@ namespace TaxiRush2D
         private void UpdateSpeedometer()
         {
             if (speedText == null || boundTaxiRb == null) return;
-            int kmh = Mathf.RoundToInt(boundTaxiRb.linearVelocity.magnitude * 12f);
+            int kmh = Mathf.RoundToInt(UnityCompat.GetVelocity(boundTaxiRb).magnitude * 12f);
             speedText.text = $"{kmh} KM/H";
         }
 
@@ -294,14 +294,14 @@ namespace TaxiRush2D
                 UpdateCombo(GameManager.Instance.ComboMultiplier);
             }
 
-            boundCarHealth = FindFirstObjectByType<CarHealth>();
+            boundCarHealth = UnityCompat.FindFirst<CarHealth>();
             if (boundCarHealth != null)
             {
                 boundCarHealth.OnHealthChanged += UpdateHealth;
                 UpdateHealth(boundCarHealth.HealthNormalized);
             }
 
-            boundTaxi = FindFirstObjectByType<TaxiController>();
+            boundTaxi = UnityCompat.FindFirst<TaxiController>();
             if (boundTaxi != null)
             {
                 boundTaxi.OnNitroChanged += UpdateNitro;

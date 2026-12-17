@@ -14,7 +14,7 @@ namespace TaxiRush2D
         {
             if (Instance == null)
             {
-                Instance = FindFirstObjectByType<SaveManager>();
+                Instance = UnityCompat.FindFirst<SaveManager>();
                 if (Instance == null)
                 {
                     GameObject go = new GameObject("SaveManager");

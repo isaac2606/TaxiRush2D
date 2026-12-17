@@ -42,7 +42,7 @@ namespace TaxiRush2D
         private void Start()
         {
             ResolvePlayer();
-            passengerManager = FindFirstObjectByType<PassengerManager>();
+            passengerManager = UnityCompat.FindFirst<PassengerManager>();
             SetupHudRadarDots();
         }
 
@@ -50,7 +50,7 @@ namespace TaxiRush2D
         {
             if (playerTransform != null) return;
 
-            TaxiController taxi = FindFirstObjectByType<TaxiController>();
+            TaxiController taxi = UnityCompat.FindFirst<TaxiController>();
             if (taxi != null)
             {
                 playerTransform = taxi.transform;

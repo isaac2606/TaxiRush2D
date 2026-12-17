@@ -105,12 +105,12 @@ namespace TaxiRush2D
         {
             if (passengerManager == null)
             {
-                passengerManager = FindAnyObjectByType<PassengerManager>();
+                passengerManager = UnityCompat.FindFirst<PassengerManager>();
             }
 
             if (playerTransform == null)
             {
-                TaxiController taxi = FindAnyObjectByType<TaxiController>();
+                TaxiController taxi = UnityCompat.FindFirst<TaxiController>();
                 if (taxi != null)
                 {
                     playerTransform = taxi.transform;

@@ -51,7 +51,7 @@ namespace TaxiRush2D
             Vector3 desiredLookAhead = Vector3.zero;
             if (targetRb != null)
             {
-                Vector2 vel = targetRb.linearVelocity;
+                Vector2 vel = UnityCompat.GetVelocity(targetRb);
                 if (vel.sqrMagnitude > 0.25f)
                 {
                     Vector2 lead = Vector2.ClampMagnitude(vel * lookAheadFactor, maxLookAheadDistance);

@@ -40,7 +40,7 @@ namespace TaxiRush2D
         {
             rb = GetComponent<Rigidbody2D>();
             rb.gravityScale = 0f;
-            rb.angularDamping = 6f;
+            UnityCompat.SetAngularDrag(rb, 6f);
             currentNitro = maxNitro;
         }
 
@@ -87,12 +87,12 @@ namespace TaxiRush2D
             NotifyNitroChanged(previousNitro);
 
             Vector2 forward = transform.up;
-            float forwardSpeed = Vector2.Dot(rb.linearVelocity, forward);
+            float forwardSpeed = Vector2.Dot(UnityCompat.GetVelocity(rb), forward);
 
             // Responsive arcade acceleration, braking, and coasting stop
             if (Mathf.Abs(moveInput) > 0.05f)
             {
-                rb.linearDamping = 0.8f;
+                UnityCompat.SetLinearDrag(rb, 0.8f);
                 float accel = moveInput > 0f ? acceleration : reverseAcceleration;
                 if (isNitroActive) accel *= nitroMultiplier;
 
@@ -106,25 +106,25 @@ namespace TaxiRush2D
             }
             else
             {
-                rb.linearDamping = coastDrag;
-                if (rb.linearVelocity.sqrMagnitude < 0.04f)
+                UnityCompat.SetLinearDrag(rb, coastDrag);
+                if (UnityCompat.GetVelocity(rb).sqrMagnitude < 0.04f)
                 {
-                    rb.linearVelocity = Vector2.zero;
+                    UnityCompat.SetVelocity(rb, Vector2.zero);
                 }
             }
 
             // Clamp forward & reverse speed cleanly
             float activeMaxFwd = isNitroActive ? maxSpeed * nitroMultiplier : maxSpeed;
-            forwardSpeed = Vector2.Dot(rb.linearVelocity, forward);
+            forwardSpeed = Vector2.Dot(UnityCompat.GetVelocity(rb), forward);
             float clampedForward = Mathf.Clamp(forwardSpeed, -maxReverseSpeed, activeMaxFwd);
 
             // Tight arcade lateral grip (reduces ice-skating drift)
             Vector2 right = transform.right;
-            float lateralSpeed = Vector2.Dot(rb.linearVelocity, right) * driftFactor;
-            rb.linearVelocity = forward * clampedForward + right * lateralSpeed;
+            float lateralSpeed = Vector2.Dot(UnityCompat.GetVelocity(rb), right) * driftFactor;
+            UnityCompat.SetVelocity(rb, forward * clampedForward + right * lateralSpeed);
 
             // Crisp arcade steering (works smoothly even at low speeds)
-            float speed = rb.linearVelocity.magnitude;
+            float speed = UnityCompat.GetVelocity(rb).magnitude;
             if (speed > 0.15f && Mathf.Abs(steerInput) > 0.05f)
             {
                 float steerFactor = Mathf.Clamp(speed / 3f, 0.45f, 1f);

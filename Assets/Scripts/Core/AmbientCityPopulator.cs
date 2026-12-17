@@ -32,8 +32,8 @@ namespace TaxiRush2D
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void OnAfterSceneLoad()
         {
-            if (FindFirstObjectByType<GameManager>() == null) return;
-            if (FindFirstObjectByType<AmbientCityPopulator>() != null) return;
+            if (UnityCompat.FindFirst<GameManager>() == null) return;
+            if (UnityCompat.FindFirst<AmbientCityPopulator>() != null) return;
 
             GameObject go = new GameObject("AmbientCityPopulator");
             go.AddComponent<AmbientCityPopulator>();
@@ -41,7 +41,7 @@ namespace TaxiRush2D
 
         private void Start()
         {
-            passengerManager = FindFirstObjectByType<PassengerManager>();
+            passengerManager = UnityCompat.FindFirst<PassengerManager>();
             personSprite = BuildTopDownPersonSprite();
             headlightSprite = BuildHeadlightSprite();
 
@@ -59,7 +59,7 @@ namespace TaxiRush2D
 
         private void PopulateExtraTraffic()
         {
-            TrafficCarAI[] existingCars = FindObjectsByType<TrafficCarAI>();
+            TrafficCarAI[] existingCars = UnityCompat.FindAll<TrafficCarAI>();
             if (existingCars == null || existingCars.Length == 0) return;
 
             int targetTotalCars = 8;
@@ -97,19 +97,19 @@ namespace TaxiRush2D
             float alpha = isNight ? 0.55f : 0.22f;
             float beamScale = isNight ? 2.4f : 1.7f;
 
-            TaxiController taxi = FindFirstObjectByType<TaxiController>();
+            TaxiController taxi = UnityCompat.FindFirst<TaxiController>();
             if (taxi != null)
             {
                 AddHeadlightChild(taxi.transform, new Color(1f, 0.96f, 0.72f, alpha * 1.25f), beamScale * 1.15f);
             }
 
-            TrafficCarAI[] traffic = FindObjectsByType<TrafficCarAI>();
+            TrafficCarAI[] traffic = UnityCompat.FindAll<TrafficCarAI>();
             for (int i = 0; i < traffic.Length; i++)
             {
                 AddHeadlightChild(traffic[i].transform, new Color(1f, 0.95f, 0.78f, alpha), beamScale);
             }
 
-            PatrolCarAI[] patrols = FindObjectsByType<PatrolCarAI>();
+            PatrolCarAI[] patrols = UnityCompat.FindAll<PatrolCarAI>();
             for (int i = 0; i < patrols.Length; i++)
             {
                 AddHeadlightChild(patrols[i].transform, new Color(0.86f, 0.94f, 1f, alpha * 1.2f), beamScale * 1.1f);
@@ -137,7 +137,7 @@ namespace TaxiRush2D
             GameObject container = new GameObject("SidewalkPedestrians");
             List<Vector3> anchors = new List<Vector3>();
 
-            GameObject[] allObjects = FindObjectsByType<GameObject>();
+            GameObject[] allObjects = UnityCompat.FindAll<GameObject>();
             for (int i = 0; i < allObjects.Length; i++)
             {
                 string n = allObjects[i].name;
@@ -245,7 +245,7 @@ namespace TaxiRush2D
         private void UpdateWaitingPassenger()
         {
             if (waitingPassengerVisual == null) return;
-            if (passengerManager == null) passengerManager = FindFirstObjectByType<PassengerManager>();
+            if (passengerManager == null) passengerManager = UnityCompat.FindFirst<PassengerManager>();
 
             if (passengerManager == null || passengerManager.ActiveTarget == null || passengerManager.HasPassenger)
             {
