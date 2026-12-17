@@ -20,6 +20,9 @@ namespace TaxiRush2D
         [SerializeField] private TMP_Text resetFeedbackText;
         [SerializeField] private TMP_Text totalStarsText;
 
+        private bool _confirmingReset;
+        private float _resetConfirmExpiry;
+
         private static readonly string[] LevelNames =
         {
             "Level 1: Morning Suburbs",
@@ -30,10 +33,75 @@ namespace TaxiRush2D
         private void Start()
         {
             Time.timeScale = 1f;
+            SaveManager.EnsureInstance();
+            SceneFlowManager.UpdateCursorState(true);
             if (controlsPanel != null) controlsPanel.SetActive(false);
             if (resetFeedbackText != null) resetFeedbackText.gameObject.SetActive(false);
             AudioManager.Instance?.PlayMenuBGM();
+            EnsureUnlockAllButton();
             RefreshLevelSelectUI();
+        }
+
+        private void Update()
+        {
+            if (Input.GetKeyDown(KeyCode.F9))
+            {
+                OnUnlockAllClicked();
+            }
+        }
+
+        public void OnUnlockAllClicked()
+        {
+            AudioManager.Instance?.PlayButtonClick();
+            SaveManager.EnsureInstance().UnlockAllLevels();
+            RefreshLevelSelectUI();
+
+            if (resetFeedbackText != null)
+            {
+                resetFeedbackText.text = "All 3 levels unlocked for demo/grading!";
+                resetFeedbackText.gameObject.SetActive(true);
+            }
+        }
+
+        private void EnsureUnlockAllButton()
+        {
+            Canvas canvas = GetComponentInParent<Canvas>();
+            if (canvas == null) canvas = UnityCompat.FindFirst<Canvas>();
+            if (canvas == null || canvas.transform.Find("UnlockAllDemoButton") != null) return;
+
+            GameObject btnObj = new GameObject("UnlockAllDemoButton", typeof(RectTransform), typeof(Image), typeof(Button));
+            btnObj.transform.SetParent(canvas.transform, false);
+            RectTransform rt = btnObj.GetComponent<RectTransform>();
+            rt.anchorMin = new Vector2(1f, 0f);
+            rt.anchorMax = new Vector2(1f, 0f);
+            rt.pivot = new Vector2(1f, 0f);
+            rt.anchoredPosition = new Vector2(-24f, 20f);
+            rt.sizeDelta = new Vector2(210f, 40f);
+
+            Image img = btnObj.GetComponent<Image>();
+            img.color = new Color(0.16f, 0.24f, 0.36f, 0.90f);
+
+            Button btn = btnObj.GetComponent<Button>();
+            btn.onClick.AddListener(OnUnlockAllClicked);
+
+            GameObject lblObj = new GameObject("Label", typeof(RectTransform), typeof(TextMeshProUGUI));
+            lblObj.transform.SetParent(btnObj.transform, false);
+            RectTransform lrt = lblObj.GetComponent<RectTransform>();
+            lrt.anchorMin = Vector2.zero;
+            lrt.anchorMax = Vector2.one;
+            lrt.offsetMin = Vector2.zero;
+            lrt.offsetMax = Vector2.zero;
+
+            TextMeshProUGUI tmp = lblObj.GetComponent<TextMeshProUGUI>();
+            if (levelStatusTexts != null && levelStatusTexts.Length > 0 && levelStatusTexts[0] != null)
+            {
+                tmp.font = levelStatusTexts[0].font;
+            }
+            tmp.text = "Unlock All (F9)";
+            tmp.fontSize = 18;
+            tmp.fontStyle = FontStyles.Bold;
+            tmp.alignment = TextAlignmentOptions.Center;
+            tmp.color = new Color(0.95f, 0.85f, 0.35f, 1f);
         }
 
         public void RefreshLevelSelectUI()
@@ -91,6 +159,20 @@ namespace TaxiRush2D
         public void OnResetProgressClicked()
         {
             AudioManager.Instance?.PlayButtonClick();
+
+            if (!_confirmingReset || Time.unscaledTime > _resetConfirmExpiry)
+            {
+                _confirmingReset = true;
+                _resetConfirmExpiry = Time.unscaledTime + 4f;
+                if (resetFeedbackText != null)
+                {
+                    resetFeedbackText.text = "Click Reset Save again within 4s to confirm!";
+                    resetFeedbackText.gameObject.SetActive(true);
+                }
+                return;
+            }
+
+            _confirmingReset = false;
             SaveManager.Instance?.ResetAllProgress();
             RefreshLevelSelectUI();
 

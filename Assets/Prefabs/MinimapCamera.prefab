@@ -98,5 +98,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::TaxiRush2D.MinimapController
   playerTransform: {fileID: 0}
   cameraZOffset: -20
+  orthographicSize: 24
   followSmoothly: 1
   followSpeed: 12
+  lockNorthUp: 1
+  minimapBackground: {r: 0.14, g: 0.17, b: 0.22, a: 1}

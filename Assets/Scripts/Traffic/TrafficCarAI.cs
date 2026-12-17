@@ -26,6 +26,20 @@ namespace TaxiRush2D
         private Collider2D ownCollider;
         private float currentSpeed;
 
+        public int WaypointCount => waypoints != null ? waypoints.Length : 0;
+
+        public void SetStartingWaypointIndex(int index)
+        {
+            if (waypoints == null || waypoints.Length == 0) return;
+            currentIndex = ((index % waypoints.Length) + waypoints.Length) % waypoints.Length;
+            Transform wp = waypoints[currentIndex];
+            if (wp != null)
+            {
+                transform.position = wp.position;
+                if (rb != null) rb.position = wp.position;
+            }
+        }
+
         private void Awake()
         {
             rb = GetComponent<Rigidbody2D>();
@@ -94,7 +108,7 @@ namespace TaxiRush2D
             {
                 rb.MoveRotation(nextAngle);
                 Vector2 forward = new Vector2(-Mathf.Sin(nextAngle * Mathf.Deg2Rad), Mathf.Cos(nextAngle * Mathf.Deg2Rad));
-                rb.linearVelocity = forward * currentSpeed;
+                UnityCompat.SetVelocity(rb, forward * currentSpeed);
             }
             else
             {
@@ -151,7 +165,7 @@ namespace TaxiRush2D
             currentSpeed = 0f;
             if (rb != null)
             {
-                rb.linearVelocity = Vector2.zero;
+                UnityCompat.SetVelocity(rb, Vector2.zero);
             }
         }
 

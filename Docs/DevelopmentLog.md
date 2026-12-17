@@ -22,7 +22,9 @@
 | 2026-12-13 | Yasmine Ben Daoud | Added three passenger pickup points and three drop-off points to Level 1 | Done | Commit `5c31a8d` (`Assets/Scenes/Level1_Suburbs.unity`, `PassengerPoints/`) |
 | 2026-12-16 | Yasmine Ben Daoud | Merged the latest changes from `main` into the player Level 1 feature branch | Done | Commit `83805d5` |
 | 2026-12-16 | Yasmine Ben Daoud | Fixed minimap radar marker visibility using the `MinimapOnly` layer and main camera culling mask | Done | Commit `03aebce` (`MinimapController.cs`, `ProjectSettings/TagManager.asset`, `Level1_Suburbs.unity`) |
-| | Fares Maalej | | | |
+| 2026-12-14 | Fares Maalej | Implemented PassengerManager.cs, ObjectiveArrow.cs, DowntownMapGenerator.cs, custom Downtown road tiles/palette, and initial Level2_Downtown.unity road grid | Done | Commits c26f6ab / 5f6745c |
+| 2026-12-16 | Fares Maalej | Implemented GameManager countdown timer, Win/Lose rules, Speed Combo Tip multiplier, bonus fare logic, zone ring and delivery popups | Done | Branch feature/maalej-clean |
+| 2026-12-16 | Fares Maalej | Completed Level2_Downtown.unity with passenger zones, traffic routes, hazards, pickups and scene setup | Done | Branch feature/maalej-clean |
 | 2026-12-07 | Ahmed Romdhane | Cloned repo, created `feature/ahmed-traffic-l3` branch, and implemented initial `TrafficCarAI.cs` & `PatrolCarAI.cs` | Done | `Assets/Scripts/Traffic/TrafficCarAI.cs`, `Assets/Scripts/Traffic/PatrolCarAI.cs` |
 | 2026-12-12 | Ahmed Romdhane | Wired `AudioManager.Instance.PlaySiren()` in `PatrolCarAI.cs`, created `TrafficCar`, `TrafficTruck`, and `PatrolCar` prefabs, and built `Level3_Night.unity` night district | Done | `Assets/Prefabs/TrafficCar.prefab`, `TrafficTruck.prefab`, `PatrolCar.prefab`, `Assets/Scenes/Level3_Night.unity` |
 | 2026-12-08 | Fares Sellami | Implemented persistent menu/daytime/night-rush BGM, balanced SFX helpers, and generated BGM/SFX clips | Done | `Assets/Scripts/AudioVisual/AudioManager.cs`; `Assets/Audio/Resources/` |

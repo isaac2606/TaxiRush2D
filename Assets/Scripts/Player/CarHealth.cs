@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using UnityEngine;
 
 namespace TaxiRush2D
@@ -13,8 +14,14 @@ namespace TaxiRush2D
         [SerializeField] private float maxHealth = 100f;
 
         [Header("Crash Settings")]
-        [SerializeField] private float minCrashSpeed = 2.5f;
-        [SerializeField] private float damagePerSpeedUnit = 5f;
+        [SerializeField] private float minCrashSpeed = 3.2f;
+        [SerializeField] private float damagePerSpeedUnit = 2.2f;
+        [SerializeField] private float crashCooldownSeconds = 0.45f;
+
+        private float lastCrashTime = -10f;
+        private SpriteRenderer[] cachedRenderers;
+        private Color[] originalColors;
+        private Coroutine flashRoutine;
 
         public float CurrentHealth { get; private set; }
         public float HealthNormalized => maxHealth > 0f ? CurrentHealth / maxHealth : 0f;
@@ -25,6 +32,12 @@ namespace TaxiRush2D
         private void Awake()
         {
             CurrentHealth = maxHealth;
+            cachedRenderers = GetComponentsInChildren<SpriteRenderer>();
+            originalColors = new Color[cachedRenderers.Length];
+            for (int i = 0; i < cachedRenderers.Length; i++)
+            {
+                originalColors[i] = cachedRenderers[i].color;
+            }
         }
 
         private void Start()
@@ -38,6 +51,8 @@ namespace TaxiRush2D
 
             CurrentHealth = Mathf.Max(0f, CurrentHealth - amount);
             OnHealthChanged?.Invoke(HealthNormalized);
+            CameraFollow.Instance?.TriggerShake(0.20f, Mathf.Clamp(amount * 0.015f, 0.14f, 0.42f));
+            TriggerDamageFlash();
 
             if (CurrentHealth <= 0f)
             {
@@ -62,7 +77,13 @@ namespace TaxiRush2D
 
         private void OnCollisionEnter2D(Collision2D collision)
         {
-            if (CurrentHealth <= 0f)
+            if (CurrentHealth <= 0f || Time.time - lastCrashTime < crashCooldownSeconds)
+            {
+                return;
+            }
+
+            // TestingTable T08: PatrolCarAI applies its own controlled contactDamage with cooldown.
+            if (collision.collider != null && collision.collider.GetComponentInParent<PatrolCarAI>() != null)
             {
                 return;
             }
@@ -74,11 +95,78 @@ namespace TaxiRush2D
                 return;
             }
 
-            float damage = impactSpeed * damagePerSpeedUnit;
+            lastCrashTime = Time.time;
+            float damage = Mathf.Min(25f, impactSpeed * damagePerSpeedUnit);
 
             TakeDamage(damage);
+            GameManager.Instance?.DeductFare(10);
+            UnityCompat.FindFirst<PassengerManager>()?.NotifyCrash();
+            SpawnCrashSparks(collision.contactCount > 0 ? (Vector3)collision.GetContact(0).point : transform.position);
 
             AudioManager.Instance?.PlayCrash();
+        }
+
+        private void SpawnCrashSparks(Vector3 hitPos)
+        {
+            for (int i = 0; i < 8; i++)
+            {
+                GameObject spark = new GameObject("CrashSpark");
+                spark.transform.position = hitPos;
+                SpriteRenderer sr = spark.AddComponent<SpriteRenderer>();
+                sr.sortingOrder = 14;
+                sr.color = (i % 2 == 0) ? new Color(1f, 0.85f, 0.25f, 1f) : new Color(1f, 0.45f, 0.12f, 1f);
+                Texture2D t = new Texture2D(4, 4);
+                Color[] c = new Color[16];
+                for (int k = 0; k < 16; k++) c[k] = Color.white;
+                t.SetPixels(c);
+                t.Apply();
+                sr.sprite = Sprite.Create(t, new Rect(0, 0, 4, 4), new Vector2(0.5f, 0.5f), 16f);
+                spark.transform.localScale = Vector3.one * 0.65f;
+                StartCoroutine(AnimateSpark(spark, sr, t));
+            }
+        }
+
+        private IEnumerator AnimateSpark(GameObject spark, SpriteRenderer sr, Texture2D tex)
+        {
+            Vector3 vel = (Vector3)(UnityEngine.Random.insideUnitCircle.normalized * UnityEngine.Random.Range(3.5f, 7.5f));
+            float elapsed = 0f;
+            const float life = 0.28f;
+            while (elapsed < life && spark != null)
+            {
+                elapsed += Time.deltaTime;
+                spark.transform.position += vel * Time.deltaTime;
+                vel *= 0.90f;
+                Color col = sr.color;
+                col.a = 1f - (elapsed / life);
+                sr.color = col;
+                yield return null;
+            }
+            if (spark != null) Destroy(spark);
+            if (tex != null) Destroy(tex);
+        }
+
+        private void TriggerDamageFlash()
+        {
+            if (!gameObject.activeInHierarchy || cachedRenderers == null || cachedRenderers.Length == 0) return;
+            if (flashRoutine != null) StopCoroutine(flashRoutine);
+            flashRoutine = StartCoroutine(DamageFlashCoroutine());
+        }
+
+        private IEnumerator DamageFlashCoroutine()
+        {
+            Color hitColor = new Color(1f, 0.35f, 0.35f, 1f);
+            for (int i = 0; i < cachedRenderers.Length; i++)
+            {
+                if (cachedRenderers[i] != null) cachedRenderers[i].color = hitColor;
+            }
+
+            yield return new WaitForSeconds(0.14f);
+
+            for (int i = 0; i < cachedRenderers.Length; i++)
+            {
+                if (cachedRenderers[i] != null) cachedRenderers[i].color = originalColors[i];
+            }
+            flashRoutine = null;
         }
     }
 }
