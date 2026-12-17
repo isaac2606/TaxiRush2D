@@ -11,13 +11,13 @@ namespace TaxiRush2D
     public class TaxiController : MonoBehaviour
     {
         [Header("Driving Settings")]
-        [SerializeField] private float acceleration = 22f;
-        [SerializeField] private float reverseAcceleration = 14f;
+        [SerializeField] private float acceleration = 25f;
+        [SerializeField] private float reverseAcceleration = 16f;
         [SerializeField] private float maxSpeed = 10.5f;
         [SerializeField] private float maxReverseSpeed = 4.5f;
-        [SerializeField] private float turnSpeed = 185f;
-        [SerializeField] private float highSpeedTurnFactor = 0.62f;
-        [SerializeField] private float driftFactor = 0.82f;
+        [SerializeField] private float turnSpeed = 195f;
+        [SerializeField] private float highSpeedTurnFactor = 0.72f;
+        [SerializeField] private float driftFactor = 0.88f;
         [SerializeField] private float coastDrag = 4.5f;
 
         [Header("Nitro Boost")]
@@ -184,7 +184,7 @@ namespace TaxiRush2D
                 // Extra braking power when pressing opposite direction
                 if ((moveInput > 0f && forwardSpeed < -0.2f) || (moveInput < 0f && forwardSpeed > 0.2f))
                 {
-                    accel *= 2.2f;
+                    accel *= 2.8f;
                 }
 
                 rb.AddForce(forward * (moveInput * accel), ForceMode2D.Force);
