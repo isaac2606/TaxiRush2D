@@ -22,12 +22,29 @@ namespace TaxiRush2D
         private SpriteRenderer[] cachedRenderers;
         private Color[] originalColors;
         private Coroutine flashRoutine;
+        [SerializeField] private ParticleSystem lowHealthSmoke;
 
         public float CurrentHealth { get; private set; }
         public float HealthNormalized => maxHealth > 0f ? CurrentHealth / maxHealth : 0f;
 
         public event Action<float> OnHealthChanged;
         public event Action OnCarDestroyed;
+
+        private void UpdateLowHealthSmoke()
+        {
+            if (lowHealthSmoke == null) return;
+
+            if (HealthNormalized <= 0.30f)
+            {
+                if (!lowHealthSmoke.isPlaying)
+                    lowHealthSmoke.Play();
+            }
+            else
+            {
+                if (lowHealthSmoke.isPlaying)
+                    lowHealthSmoke.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            }
+        }
 
         private void Awake()
         {
@@ -42,6 +59,7 @@ namespace TaxiRush2D
 
         private void Start()
         {
+            UpdateLowHealthSmoke();
             OnHealthChanged?.Invoke(HealthNormalized);
         }
 
@@ -50,6 +68,7 @@ namespace TaxiRush2D
             if (CurrentHealth <= 0f || amount <= 0f) return;
 
             CurrentHealth = Mathf.Max(0f, CurrentHealth - amount);
+            UpdateLowHealthSmoke();
             OnHealthChanged?.Invoke(HealthNormalized);
             CameraFollow.Instance?.TriggerShake(0.20f, Mathf.Clamp(amount * 0.015f, 0.14f, 0.42f));
             TriggerDamageFlash();
@@ -72,6 +91,7 @@ namespace TaxiRush2D
             }
 
             CurrentHealth = Mathf.Min(maxHealth, CurrentHealth + amount);
+            UpdateLowHealthSmoke();
             OnHealthChanged?.Invoke(HealthNormalized);
         }
 
