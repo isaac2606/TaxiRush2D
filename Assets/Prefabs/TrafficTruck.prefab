@@ -172,12 +172,18 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   waypoints: []
-  moveSpeed: 3
-  turnSpeed: 3.5
-  waypointReachDistance: 0.5
-  raycastDistance: 3.2
-  stopDistance: 1.3
-  raycastOriginOffset: 1.25
+  moveSpeed: 2.9
+  speedVariance: 0.08
+  turnSpeed: 4.2
+  waypointReachDistance: 0.55
+  raycastDistance: 3.1
+  stopDistance: 1.25
+  raycastOriginOffset: 1.2
+  whiskerAngle: 24
+  yieldBeforeRecoverTime: 0.95
+  recoveryDuration: 1.1
   obstacleLayers:
     serializedVersion: 2
     m_Bits: 4294967295
+  enableBrakeLights: 1
+  brakeLightColor: {r: 1, g: 0.12, b: 0.08, a: 1}

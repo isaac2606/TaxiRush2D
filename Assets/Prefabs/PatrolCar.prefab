@@ -173,13 +173,23 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   playerTarget: {fileID: 0}
   patrolWaypoints: []
-  waypointReachDistance: 0.4
-  patrolSpeed: 4.5
-  chaseSpeed: 6.5
-  turnSpeed: 6
-  detectionRadius: 7
-  loseTargetRadius: 14
-  contactDamage: 20
-  damageCooldown: 1.25
+  waypointReachDistance: 0.5
+  patrolSpeed: 4.8
+  chaseSpeed: 8.2
+  turnSpeed: 6.5
+  allowChase: 1
+  detectionRadius: 8
+  loseTargetRadius: 15.5
+  outOfSightLoseTime: 2.8
+  reEngageCooldown: 2.5
+  contactDamage: 18
+  damageCooldown: 1.35
+  raycastDistance: 2.6
+  stopDistance: 1
+  raycastOriginOffset: 0.95
+  whiskerAngle: 28
+  obstacleLayers:
+    serializedVersion: 2
+    m_Bits: 4294967295
   sirenClip: {fileID: 0}
   sirenInterval: 3
