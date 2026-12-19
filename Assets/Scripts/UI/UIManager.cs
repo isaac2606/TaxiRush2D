@@ -338,7 +338,9 @@ namespace TaxiRush2D
             frameRt.anchoredPosition = new Vector2(-98f, -8f);
             frameRt.sizeDelta = new Vector2(276f, 80f);
             taxiMeterFrame = frameObj.GetComponent<Image>();
-            taxiMeterFrame.color = new Color(0.06f, 0.08f, 0.13f, 0.90f);
+            taxiMeterFrame.sprite = ProceduralUiSprites.GetRoundedCardSprite(new Color(1f, 0.84f, 0.16f, 1f), new Color(0.06f, 0.08f, 0.13f, 0.94f), yellowTopAccent: true);
+            taxiMeterFrame.type = Image.Type.Sliced;
+            taxiMeterFrame.color = Color.white;
             taxiMeterFrame.raycastTarget = false;
 
             // Crisp yellow top accent bar
@@ -420,7 +422,9 @@ namespace TaxiRush2D
             passengerCardRect.anchoredPosition = passengerCardBasePos;
             passengerCardRect.sizeDelta = new Vector2(390f, 86f);
             passengerCardBg = passengerCardRoot.GetComponent<Image>();
-            passengerCardBg.color = new Color(0.06f, 0.09f, 0.16f, 0.90f);
+            passengerCardBg.sprite = ProceduralUiSprites.GetRoundedCardSprite(new Color(0.24f, 0.30f, 0.42f, 0.96f), new Color(0.06f, 0.08f, 0.13f, 0.92f));
+            passengerCardBg.type = Image.Type.Sliced;
+            passengerCardBg.color = Color.white;
             passengerCardBg.raycastTarget = false;
 
             // Left accent stripe
@@ -534,7 +538,9 @@ namespace TaxiRush2D
             badgeRect.anchoredPosition = new Vector2(-24f, -118f);
             badgeRect.sizeDelta = new Vector2(180f, 38f);
             pursuitBadgeBg = pursuitBadgeRoot.GetComponent<Image>();
-            pursuitBadgeBg.color = new Color(0.75f, 0.12f, 0.14f, 0.92f);
+            pursuitBadgeBg.sprite = ProceduralUiSprites.GetPillSprite();
+            pursuitBadgeBg.type = Image.Type.Sliced;
+            pursuitBadgeBg.color = new Color(0.82f, 0.16f, 0.18f, 0.96f);
             pursuitBadgeBg.raycastTarget = false;
 
             pursuitBadgeText = CreateHudText(pursuitBadgeRoot.transform, "Label", "", 18, FontStyles.Bold, Color.white,
@@ -554,7 +560,9 @@ namespace TaxiRush2D
             hRt.anchoredPosition = new Vector2(0f, 52f);
             hRt.sizeDelta = new Vector2(840f, 46f);
             Image hBg = hintBannerRoot.GetComponent<Image>();
-            hBg.color = new Color(0.06f, 0.09f, 0.16f, 0.94f);
+            hBg.sprite = ProceduralUiSprites.GetPillSprite();
+            hBg.type = Image.Type.Sliced;
+            hBg.color = Color.white;
             hBg.raycastTarget = false;
 
             hintBannerText = CreateHudText(hintBannerRoot.transform, "HintText", "", 19, FontStyles.Bold, new Color(1f, 0.90f, 0.30f, 1f),
@@ -574,7 +582,9 @@ namespace TaxiRush2D
             sRt.anchoredPosition = new Vector2(0f, 10f);
             sRt.sizeDelta = new Vector2(820f, 30f);
             Image sBg = stripObj.GetComponent<Image>();
-            sBg.color = new Color(0.05f, 0.08f, 0.14f, 0.80f);
+            sBg.sprite = ProceduralUiSprites.GetPillSprite();
+            sBg.type = Image.Type.Sliced;
+            sBg.color = new Color(1f, 1f, 1f, 0.90f);
             sBg.raycastTarget = false;
 
             controlsStripGroup = stripObj.GetComponent<CanvasGroup>();
@@ -603,7 +613,9 @@ namespace TaxiRush2D
             rt.anchoredPosition = new Vector2(0f, 180f);
 
             Image bg = card.GetComponent<Image>();
-            bg.color = new Color(0.06f, 0.09f, 0.16f, 0.92f);
+            bg.sprite = ProceduralUiSprites.GetRoundedCardSprite(new Color(1f, 0.84f, 0.16f, 1f), new Color(0.06f, 0.08f, 0.13f, 0.94f), yellowTopAccent: true);
+            bg.type = Image.Type.Sliced;
+            bg.color = Color.white;
             bg.raycastTarget = false;
             CanvasGroup cg = card.GetComponent<CanvasGroup>();
             cg.alpha = 0f;
@@ -843,6 +855,8 @@ namespace TaxiRush2D
             tmp.fontStyle = style;
             tmp.alignment = align;
             tmp.color = color;
+            tmp.outlineWidth = 0.16f;
+            tmp.outlineColor = new Color32(10, 14, 22, 210);
             tmp.raycastTarget = false;
             return tmp;
         }
@@ -853,6 +867,11 @@ namespace TaxiRush2D
             if (quotaBarFill != null) quotaBarFill.color = new Color(1f, 0.86f, 0.22f, 1f);
             AudioManager.Instance?.PlayStunt(1.25f);
             ShowTransientHint("QUOTA MET! Press [ENTER] to Cash Out — or keep driving for 2★ / 3★!", 7.5f);
+        }
+
+        private void HandleRushEventStarted(string title, float duration)
+        {
+            ShowTransientHint($"{title}! All fares & stunts are DOUBLED for {Mathf.RoundToInt(duration)}s!", 5.0f);
         }
 
         private void HandleTraitHint(string message)
@@ -925,8 +944,8 @@ namespace TaxiRush2D
             if (passengerCardBg != null)
             {
                 passengerCardBg.color = panicking
-                    ? new Color(0.28f, 0.10f, 0.06f, 0.94f)
-                    : new Color(0.06f, 0.09f, 0.16f, 0.90f);
+                    ? new Color(1f, 0.56f, 0.42f, 0.98f)
+                    : Color.white;
             }
             passengerCardTitle.color = accent;
 
@@ -989,8 +1008,16 @@ namespace TaxiRush2D
         private void UpdateRideMeterRow(bool onboard)
         {
             if (rideMeterText == null) return;
-            bool quotaMet = GameManager.Instance != null && GameManager.Instance.QuotaReached;
-            if (quotaMet)
+            GameManager gm = GameManager.Instance;
+            bool rushActive = gm != null && gm.IsRushEventActive;
+            bool quotaMet = gm != null && gm.QuotaReached;
+            if (rushActive)
+            {
+                int sec = Mathf.CeilToInt(gm.RushEventRemaining);
+                rideMeterText.text = $"★ 2x RUSH ({sec}s) ★";
+                rideMeterText.color = new Color(1f, 0.88f, 0.18f, 1f);
+            }
+            else if (quotaMet)
             {
                 rideMeterText.text = "QUOTA MET — [ENTER] CASH OUT";
                 rideMeterText.color = new Color(1f, 0.86f, 0.22f, 1f);
@@ -1187,6 +1214,7 @@ namespace TaxiRush2D
                 GameManager.Instance.OnFareUpdated += UpdateFare;
                 GameManager.Instance.OnComboUpdated += UpdateCombo;
                 GameManager.Instance.OnQuotaReached += HandleQuotaReached;
+                GameManager.Instance.OnRushEventStarted += HandleRushEventStarted;
                 GameManager.Instance.OnLevelWon += ShowWinScreen;
                 GameManager.Instance.OnLevelLost += ShowGameOverScreen;
 
@@ -1218,6 +1246,7 @@ namespace TaxiRush2D
                 GameManager.Instance.OnFareUpdated -= UpdateFare;
                 GameManager.Instance.OnComboUpdated -= UpdateCombo;
                 GameManager.Instance.OnQuotaReached -= HandleQuotaReached;
+                GameManager.Instance.OnRushEventStarted -= HandleRushEventStarted;
                 GameManager.Instance.OnLevelWon -= ShowWinScreen;
                 GameManager.Instance.OnLevelLost -= ShowGameOverScreen;
             }
@@ -1349,7 +1378,10 @@ namespace TaxiRush2D
                 cRt.anchorMax = new Vector2(0.5f, 0.5f);
                 cRt.anchoredPosition = new Vector2(0f, 118f);
                 cRt.sizeDelta = new Vector2(680f, 340f);
-                cardObj.GetComponent<Image>().color = new Color(0.08f, 0.11f, 0.18f, 0.96f);
+                Image cardImg = cardObj.GetComponent<Image>();
+                cardImg.sprite = ProceduralUiSprites.GetRoundedCardSprite(new Color(0.16f, 0.14f, 0.12f, 1f), new Color(0.95f, 0.92f, 0.84f, 1f));
+                cardImg.type = Image.Type.Sliced;
+                cardImg.color = Color.white;
 
                 // Cream/Gold Masthead Strip
                 GameObject mast = new GameObject("Masthead", typeof(RectTransform), typeof(Image));
@@ -1358,10 +1390,11 @@ namespace TaxiRush2D
                 mRt.anchorMin = new Vector2(0f, 1f);
                 mRt.anchorMax = new Vector2(1f, 1f);
                 mRt.pivot = new Vector2(0.5f, 1f);
-                mRt.sizeDelta = new Vector2(0f, 44f);
-                mast.GetComponent<Image>().color = new Color(0.96f, 0.88f, 0.64f, 1f);
+                mRt.offsetMin = new Vector2(8f, -52f);
+                mRt.offsetMax = new Vector2(-8f, -8f);
+                mast.GetComponent<Image>().color = new Color(0.14f, 0.12f, 0.10f, 1f);
                 CreateHudText(mast.transform, "MastText", "THE DAILY CABBY  —  SHIFT EDITION", 20, FontStyles.Bold,
-                    new Color(0.08f, 0.10f, 0.14f, 1f), TextAlignmentOptions.Center, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+                    new Color(1f, 0.88f, 0.36f, 1f), TextAlignmentOptions.Center, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
 
                 // 3 Visual Star Icons row
                 winStarImages = new Image[3];
@@ -1397,8 +1430,10 @@ namespace TaxiRush2D
                 sRt.anchorMax = new Vector2(1f, 1f);
                 sRt.offsetMin = new Vector2(20f, 14f);
                 sRt.offsetMax = new Vector2(-20f, -50f);
-                winSummaryText.fontSize = 19;
+                winSummaryText.fontSize = 18;
                 winSummaryText.alignment = TextAlignmentOptions.Top;
+                winSummaryText.color = new Color(0.11f, 0.10f, 0.08f, 1f);
+                winSummaryText.outlineWidth = 0f;
 
                 int bestFare = SaveManager.Instance != null ? SaveManager.Instance.GetBestFare(levelNum) : lastFare;
                 GameManager gm = GameManager.Instance;
@@ -1414,7 +1449,7 @@ namespace TaxiRush2D
 
                 string headline = BuildShiftWinHeadline(gm, stars);
                 winSummaryText.text =
-                    $"<size=23><color=#FFDB38><b>\"{headline}\"</b></color></size>\n\n\n\n" +
+                    $"<size=22><color=#7A4F00><b>\"{headline}\"</b></color></size>\n\n\n\n" +
                     $"<b>Total Fare: ${lastFare} / ${lastQuota}</b>   (Best: ${bestFare}  •  {starHint})\n" +
                     $"Base Fares: ${baseFares}   |   Combo Tips: +${tips}   |   Stunts: +${stunts}\n" +
                     $"Penalties: -${penalties}   |   Damage: {dmg} HP   |   Time Left: {rem / 60:00}:{rem % 60:00}";
@@ -1520,7 +1555,10 @@ namespace TaxiRush2D
                     cRt.anchorMax = new Vector2(0.5f, 0.5f);
                     cRt.anchoredPosition = new Vector2(0f, 88f);
                     cRt.sizeDelta = new Vector2(660f, 270f);
-                    cardObj.GetComponent<Image>().color = new Color(0.12f, 0.08f, 0.11f, 0.96f);
+                    Image goCardImg = cardObj.GetComponent<Image>();
+                    goCardImg.sprite = ProceduralUiSprites.GetRoundedCardSprite(new Color(0.16f, 0.14f, 0.12f, 1f), new Color(0.95f, 0.92f, 0.84f, 1f));
+                    goCardImg.type = Image.Type.Sliced;
+                    goCardImg.color = Color.white;
 
                     GameObject mast = new GameObject("Masthead", typeof(RectTransform), typeof(Image));
                     mast.transform.SetParent(cardObj.transform, false);
@@ -1528,8 +1566,9 @@ namespace TaxiRush2D
                     mRt.anchorMin = new Vector2(0f, 1f);
                     mRt.anchorMax = new Vector2(1f, 1f);
                     mRt.pivot = new Vector2(0.5f, 1f);
-                    mRt.sizeDelta = new Vector2(0f, 42f);
-                    mast.GetComponent<Image>().color = new Color(0.92f, 0.28f, 0.28f, 1f);
+                    mRt.offsetMin = new Vector2(8f, -50f);
+                    mRt.offsetMax = new Vector2(-8f, -8f);
+                    mast.GetComponent<Image>().color = new Color(0.76f, 0.16f, 0.16f, 1f);
                     CreateHudText(mast.transform, "MastText", "THE DAILY CABBY  —  SHIFT TERMINATED", 20, FontStyles.Bold,
                         Color.white, TextAlignmentOptions.Center, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
 
@@ -1547,8 +1586,10 @@ namespace TaxiRush2D
                 rRt.anchorMax = Vector2.one;
                 rRt.offsetMin = new Vector2(20f, 16f);
                 rRt.offsetMax = new Vector2(-20f, -54f);
-                gameOverReasonText.fontSize = 19;
+                gameOverReasonText.fontSize = 18;
                 gameOverReasonText.alignment = TextAlignmentOptions.Center;
+                gameOverReasonText.color = new Color(0.11f, 0.10f, 0.08f, 1f);
+                gameOverReasonText.outlineWidth = 0f;
 
                 GameManager gm = GameManager.Instance;
                 int baseFares = gm != null ? gm.BaseFares : lastFare;
@@ -1559,8 +1600,8 @@ namespace TaxiRush2D
                 string headline = BuildGameOverHeadline(gm, reason);
 
                 gameOverReasonText.text =
-                    $"<size=22><color=#FFDB38><b>\"{headline}\"</b></color></size>\n\n" +
-                    $"{reason}\n" +
+                    $"<size=22><color=#9B1C1C><b>\"{headline}\"</b></color></size>\n\n" +
+                    $"<b>{reason}</b>\n" +
                     $"Fare: ${lastFare} / ${lastQuota}  (Base: ${baseFares} | Tips: +${tips} | Stunts: +${stunts})\n" +
                     $"Penalties: -${penalties}  |  Damage: {dmg} HP";
             }

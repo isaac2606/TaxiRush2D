@@ -42,13 +42,20 @@ namespace TaxiRush2D
         public int StuntEarnings { get; private set; }
         public bool IsGameActive { get; private set; } = true;
         public bool QuotaReached { get; private set; }
+        public bool IsRushEventActive => rushEventTimer > 0f;
+        public float RushEventRemaining => Mathf.Max(0f, rushEventTimer);
+        public string RushEventTitle => IsRushEventActive ? rushEventTitle : "";
 
         private float wantedCooldownTimer;
+        private float rushEventTimer;
+        private bool rushEventTriggered;
+        private string rushEventTitle = "";
         private PassengerManager cachedPassengerManager;
 
         public event Action<float> OnTimerUpdated;
         public event Action<int, int> OnFareUpdated;
         public event Action<int> OnComboUpdated;
+        public event Action<string, float> OnRushEventStarted;
         public event Action OnQuotaReached;
         public event Action OnLevelWon;
         public event Action<string> OnLevelLost;
@@ -85,6 +92,9 @@ namespace TaxiRush2D
             HornScaresCount = 0;
             StuntEarnings = 0;
             wantedCooldownTimer = 0f;
+            rushEventTimer = 0f;
+            rushEventTriggered = false;
+            rushEventTitle = "";
             QuotaReached = false;
             IsGameActive = true;
         }
@@ -133,6 +143,23 @@ namespace TaxiRush2D
                 }
             }
 
+            // Interactive Rush Event: trigger a 15s Double Fare Frenzy once per shift (~32% in)
+            if (rushEventTimer > 0f)
+            {
+                rushEventTimer = Mathf.Max(0f, rushEventTimer - Time.deltaTime);
+            }
+            else if (!rushEventTriggered && levelDurationSeconds >= 45f && TimeRemaining <= levelDurationSeconds * 0.68f)
+            {
+                rushEventTriggered = true;
+                rushEventTimer = 15f;
+                rushEventTitle = levelNumber >= 2 ? "RUSH HOUR! 2x CASH" : "DOUBLE FARE FRENZY!";
+                OnRushEventStarted?.Invoke(rushEventTitle, rushEventTimer);
+                AudioManager.Instance?.PlayStunt(1.32f);
+                TaxiController taxi = UnityCompat.FindFirst<TaxiController>();
+                Vector3 popPos = taxi != null ? taxi.transform.position + Vector3.up * 1.8f : Vector3.up * 2f;
+                WorldPopup.Show(popPos, $"{rushEventTitle} (15s)", new Color(1f, 0.88f, 0.18f, 1f), 1.25f);
+            }
+
             TimeRemaining -= Time.deltaTime;
             if (TimeRemaining <= 0f)
             {
@@ -161,14 +188,17 @@ namespace TaxiRush2D
         {
             if (!IsGameActive || baseAmount <= 0) return;
 
+            int rushMult = IsRushEventActive ? 2 : 1;
+            int scaledBase = baseAmount * rushMult;
+
             if (fastDeliveryBonus)
             {
                 int clampedMaxCombo = Mathf.Max(1, maxComboMultiplier);
                 ComboMultiplier = Mathf.Min(ComboMultiplier + 1, clampedMaxCombo);
                 // Smooth additive tip scaling so levels remain engaging instead of ending in 2 deliveries
-                int tipBonus = (ComboMultiplier - 1) * 25;
-                int totalAward = baseAmount + tipBonus;
-                BaseFares += baseAmount;
+                int tipBonus = (ComboMultiplier - 1) * 25 * rushMult;
+                int totalAward = scaledBase + tipBonus;
+                BaseFares += scaledBase;
                 TotalTips += tipBonus;
                 CurrentFare += totalAward;
 
@@ -184,8 +214,8 @@ namespace TaxiRush2D
             {
                 // Preserve ComboMultiplier when collecting FareBonus pickups (TestingTable T07).
                 // Slow passenger deliveries explicitly call ResetCombo() when the delivery timer expires.
-                BaseFares += baseAmount;
-                CurrentFare += baseAmount;
+                BaseFares += scaledBase;
+                CurrentFare += scaledBase;
             }
 
             OnFareUpdated?.Invoke(CurrentFare, targetFareQuota);
@@ -198,8 +228,9 @@ namespace TaxiRush2D
         public void AddStuntFare(int amount)
         {
             if (!IsGameActive || amount <= 0) return;
-            CurrentFare += amount;
-            StuntEarnings += amount;
+            int award = IsRushEventActive ? amount * 2 : amount;
+            CurrentFare += award;
+            StuntEarnings += award;
             OnFareUpdated?.Invoke(CurrentFare, targetFareQuota);
             CheckQuotaReached();
         }

@@ -19,12 +19,12 @@ namespace TaxiRush2D
         [SerializeField] private float waypointReachDistance = 0.45f;
 
         [Header("Obstacle Detection & Deadlock Recovery")]
-        [SerializeField] private float raycastDistance = 3.6f;
-        [SerializeField] private float stopDistance = 1.25f;
+        [SerializeField] private float raycastDistance = 2.4f;
+        [SerializeField] private float stopDistance = 0.85f;
         [SerializeField] private float raycastOriginOffset = 0.9f;
         [SerializeField] private float whiskerAngle = 28f;
-        [SerializeField] private float yieldBeforeRecoverTime = 0.65f;
-        [SerializeField] private float recoveryDuration = 0.95f;
+        [SerializeField] private float yieldBeforeRecoverTime = 0.35f;
+        [SerializeField] private float recoveryDuration = 0.80f;
         [SerializeField] private LayerMask obstacleLayers = ~0;
 
         [Header("Brake Lights")]
@@ -76,8 +76,8 @@ namespace TaxiRush2D
             new Color(0.84f, 0.88f, 0.94f, 1f), // Silver-blue
             new Color(0.92f, 0.42f, 0.36f, 1f), // Crimson
             new Color(0.45f, 0.72f, 0.92f, 1f), // Sky blue
-            new Color(0.48f, 0.82f, 0.56f, 1f), // Mint green
-            new Color(0.76f, 0.72f, 0.64f, 1f)  // Champagne
+            new Color(0.76f, 0.72f, 0.64f, 1f), // Champagne
+            new Color(0.66f, 0.68f, 0.74f, 1f)  // Slate gray
         };
 
         private void Awake()
@@ -204,21 +204,25 @@ namespace TaxiRush2D
             float leftClear = SenseWhiskerClearance(RotateVector(forward, whiskerAngle));
             float rightClear = SenseWhiskerClearance(RotateVector(forward, -whiskerAngle));
 
-            // Base target speed from center obstacle sensor
+            // Base target speed from center obstacle sensor — never stall to 0 permanently in middle of road
             float targetSpeed = ComputeSpeedFromDistance(centerHitDist);
+            if (targetSpeed < effectiveMoveSpeed * 0.30f && recoveryTimer <= 0f)
+            {
+                targetSpeed = effectiveMoveSpeed * 0.30f;
+            }
 
             // Detect real-world stall (e.g. wedged on corner/cone/nose-to-nose)
             progressCheckTimer += dt;
             bool physicallyStalled = false;
-            if (progressCheckTimer >= 0.35f)
+            if (progressCheckTimer >= 0.30f)
             {
                 float moved = Vector2.Distance(currentPos, lastProgressPos);
-                physicallyStalled = moved < 0.12f;
+                physicallyStalled = moved < 0.16f;
                 lastProgressPos = currentPos;
                 progressCheckTimer = 0f;
             }
 
-            bool isBlocked = targetSpeed < effectiveMoveSpeed * 0.25f || physicallyStalled;
+            bool isBlocked = physicallyStalled || centerHitDist <= stopDistance * 1.1f;
 
             if (recoveryTimer > 0f)
             {
@@ -335,15 +339,11 @@ namespace TaxiRush2D
 
             recoveryTimer = recoveryDuration;
 
-            // Back up briefly if blocked very closely by a static hazard/wall or head-on vehicle
-            bool isStaticOrVeryClose = blocker == null
-                || blocker.GetComponentInParent<TrafficCarAI>() == null
-                || blockedTimer > yieldBeforeRecoverTime + 0.6f;
+            // Keep moving smoothly past obstacles rather than freezing or backing up endlessly into traffic behind
+            reverseTimer = (blocker == null && blockedTimer > yieldBeforeRecoverTime + 0.45f) ? 0.28f : 0f;
 
-            reverseTimer = isStaticOrVeryClose ? 0.42f : 0f;
-
-            // If we were blocked right near our current waypoint, advance so we don't circle forever
-            if (distToWaypoint < 2.2f && blockedTimer > 2.2f)
+            // Advance waypoint cleanly if stalled so cars never sit frozen in the middle of a lane
+            if (distToWaypoint < 3.6f || blockedTimer > yieldBeforeRecoverTime + 0.25f)
             {
                 AdvanceWaypoint();
             }
@@ -398,6 +398,9 @@ namespace TaxiRush2D
         {
             if (col == null || col == ownCollider || col.isTrigger) return true;
             if (col.transform.IsChildOf(transform)) return true;
+            // Ignore opposite-lane traffic so cars don't freeze nose-to-nose across the yellow center line
+            TrafficCarAI otherCar = col.GetComponentInParent<TrafficCarAI>();
+            if (otherCar != null && Vector2.Dot(transform.up, otherCar.transform.up) < -0.25f) return true;
             return false;
         }
 

@@ -35,6 +35,14 @@ namespace TaxiRush2D
 
         private void Awake()
         {
+            if (itemType == PickupHazardType.RoadblockHazard)
+            {
+                // Removed roadblock/orange block props inside the road per user request.
+                gameObject.SetActive(false);
+                Destroy(gameObject);
+                return;
+            }
+
             cachedCollider = GetComponent<Collider2D>();
             cachedRenderers = GetComponentsInChildren<SpriteRenderer>();
             originalScale = transform.localScale;

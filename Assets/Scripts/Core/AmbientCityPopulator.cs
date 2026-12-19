@@ -123,13 +123,16 @@ namespace TaxiRush2D
             if (existingCars == null || existingCars.Length == 0) return;
 
             string sceneName = SceneManager.GetActiveScene().name;
-            int targetTotalCars = sceneName.Contains("Level3") ? 10 : (sceneName.Contains("Level2") ? 7 : 4);
-            int spawned = 0;
-            int pass = 1;
+            int targetTotalCars = sceneName.Contains("Level3") ? 16 : (sceneName.Contains("Level2") ? 12 : 8);
+            int extraNeeded = Mathf.Max(0, targetTotalCars - existingCars.Length);
+            if (extraNeeded == 0) return;
 
-            while (existingCars.Length + spawned < targetTotalCars && pass <= 4)
+            int spawned = 0;
+            int totalCopiesPerCar = Mathf.CeilToInt((float)extraNeeded / existingCars.Length);
+
+            for (int pass = 1; pass <= totalCopiesPerCar && spawned < extraNeeded; pass++)
             {
-                for (int i = 0; i < existingCars.Length && existingCars.Length + spawned < targetTotalCars; i++)
+                for (int i = 0; i < existingCars.Length && spawned < extraNeeded; i++)
                 {
                     TrafficCarAI src = existingCars[i];
                     if (src == null || src.WaypointCount < 2) continue;
@@ -139,12 +142,12 @@ namespace TaxiRush2D
                     TrafficCarAI ai = clone.GetComponent<TrafficCarAI>();
                     if (ai != null)
                     {
-                        int offset = Mathf.Max(1, (src.WaypointCount * pass) / 3);
+                        // Space clones evenly around the full waypoint loop so they don't bunch up or stall
+                        int offset = Mathf.Max(1, Mathf.RoundToInt((src.WaypointCount * (float)pass) / (totalCopiesPerCar + 1)));
                         ai.SetStartingWaypointIndex(offset);
                     }
                     spawned++;
                 }
-                pass++;
             }
         }
 
@@ -675,6 +678,9 @@ namespace TaxiRush2D
 
         private Sprite BuildHeadlightSprite()
         {
+            Sprite loaded = Resources.Load<Sprite>("VFX/HeadlightGlow");
+            if (loaded != null) return loaded;
+
             const int size = 64;
             headlightTexture = new Texture2D(size, size, TextureFormat.RGBA32, false);
             headlightTexture.filterMode = FilterMode.Bilinear;

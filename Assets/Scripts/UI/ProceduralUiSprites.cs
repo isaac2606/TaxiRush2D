@@ -11,7 +11,94 @@ namespace TaxiRush2D
     {
         private static Sprite filledStar;
         private static Sprite emptyStar;
+        private static Sprite roundedCardDark;
+        private static Sprite roundedCardYellow;
+        private static Sprite roundedCardCream;
+        private static Sprite roundedPillDark;
         private static readonly Dictionary<PassengerTrait, Sprite> portraitCache = new Dictionary<PassengerTrait, Sprite>();
+
+        public static Sprite GetRoundedCardSprite(Color borderColor, Color fillColor, bool yellowTopAccent = false)
+        {
+            if (yellowTopAccent)
+            {
+                if (roundedCardYellow == null)
+                    roundedCardYellow = BuildNineSliceFrame(64, 14, 3, new Color(1f, 0.84f, 0.16f, 1f), new Color(0.06f, 0.08f, 0.13f, 0.94f), new Color(0.03f, 0.04f, 0.07f, 1f));
+                return roundedCardYellow;
+            }
+            if (fillColor.r > 0.7f && fillColor.g > 0.7f)
+            {
+                if (roundedCardCream == null)
+                    roundedCardCream = BuildNineSliceFrame(64, 12, 4, new Color(0.16f, 0.14f, 0.12f, 1f), new Color(0.95f, 0.92f, 0.84f, 1f), new Color(0.08f, 0.06f, 0.04f, 0.9f));
+                return roundedCardCream;
+            }
+            if (roundedCardDark == null)
+            {
+                roundedCardDark = BuildNineSliceFrame(64, 12, 3, new Color(0.24f, 0.30f, 0.42f, 0.96f), new Color(0.06f, 0.08f, 0.13f, 0.92f), new Color(0.03f, 0.04f, 0.07f, 1f));
+            }
+            return roundedCardDark;
+        }
+
+        public static Sprite GetPillSprite()
+        {
+            if (roundedPillDark == null)
+            {
+                roundedPillDark = BuildNineSliceFrame(48, 16, 2, new Color(0.26f, 0.32f, 0.44f, 0.95f), new Color(0.06f, 0.08f, 0.13f, 0.90f), new Color(0.03f, 0.04f, 0.07f, 1f));
+            }
+            return roundedPillDark;
+        }
+
+        private static Sprite BuildNineSliceFrame(int size, int cornerRadius, int borderPx, Color borderColor, Color fillColor, Color outerStroke)
+        {
+            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            {
+                filterMode = FilterMode.Bilinear,
+                wrapMode = TextureWrapMode.Clamp
+            };
+
+            float r = cornerRadius;
+            float innerMin = borderPx + 1.5f;
+            float half = size * 0.5f;
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float px = x + 0.5f;
+                    float py = y + 0.5f;
+                    // Signed distance to rounded box
+                    float qx = Mathf.Abs(px - half) - (half - r);
+                    float qy = Mathf.Abs(py - half) - (half - r);
+                    float distOutside = Mathf.Sqrt(Mathf.Max(qx, 0f) * Mathf.Max(qx, 0f) + Mathf.Max(qy, 0f) * Mathf.Max(qy, 0f)) + Mathf.Min(Mathf.Max(qx, qy), 0f) - r;
+
+                    if (distOutside > 0.7f)
+                    {
+                        tex.SetPixel(x, y, Color.clear);
+                        continue;
+                    }
+
+                    float aa = Mathf.Clamp01(0.7f - distOutside);
+                    Color col;
+                    if (distOutside > -1.6f)
+                    {
+                        col = outerStroke;
+                    }
+                    else if (distOutside > -innerMin)
+                    {
+                        // Subtle top inner bevel highlight
+                        col = py > half ? Color.Lerp(borderColor, Color.white, 0.16f) : borderColor;
+                    }
+                    else
+                    {
+                        col = py > half ? Color.Lerp(fillColor, Color.white, 0.03f) : fillColor;
+                    }
+                    col.a *= aa;
+                    tex.SetPixel(x, y, col);
+                }
+            }
+            tex.Apply();
+            Vector4 border = new Vector4(cornerRadius + 4, cornerRadius + 4, cornerRadius + 4, cornerRadius + 4);
+            return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, border);
+        }
 
         public static Sprite GetStarSprite(bool filled)
         {

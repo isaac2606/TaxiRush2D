@@ -101,6 +101,9 @@ namespace TaxiRush2D
         private bool shownGrandmaPreWarning;
         private float nextGrandmaBeepTime;
         private float vipSlowDriveTimer;
+        private int nearMissStreak;
+        private float nearMissStreakExpireTime;
+        private readonly List<ChoicePickupBay> extraOffers = new List<ChoicePickupBay>();
 
         private CircleCollider2D triggerZone;
         private SpriteRenderer zoneRenderer;
@@ -153,11 +156,36 @@ namespace TaxiRush2D
                 cachedTaxi = playerObj.GetComponent<TaxiController>();
             }
             cachedPatrols = UnityCompat.FindAll<PatrolCarAI>();
+            TaxiController.OnHornHonked += HandleHornHonked;
             SpawnNextPassenger();
+        }
+
+        private void HandleHornHonked(Vector3 hornPos)
+        {
+            if (HasPassenger || (GameManager.Instance != null && !GameManager.Instance.IsGameActive)) return;
+            const float hearSqr = 8.0f * 8.0f;
+
+            if (ActiveTarget != null && ((Vector2)ActiveTarget.position - (Vector2)hornPos).sqrMagnitude <= hearSqr)
+            {
+                WorldPopup.Show(ActiveTarget.position + Vector3.up * 1.4f, "OVER HERE!", GetActiveZoneColor(), 0.95f);
+                AudioManager.Instance?.PlayScare();
+            }
+
+            for (int i = 0; i < extraOffers.Count; i++)
+            {
+                ChoicePickupBay bay = extraOffers[i];
+                if (bay != null && ((Vector2)bay.transform.position - (Vector2)hornPos).sqrMagnitude <= hearSqr)
+                {
+                    WorldPopup.Show(bay.transform.position + Vector3.up * 1.4f, "PICK ME UP!", bay.ZoneColor, 0.95f);
+                    AudioManager.Instance?.PlayScare();
+                }
+            }
         }
 
         private void OnDestroy()
         {
+            TaxiController.OnHornHonked -= HandleHornHonked;
+            ClearExtraOffers();
             if (generatedZoneSprite != null)
             {
                 Destroy(generatedZoneSprite);
@@ -375,6 +403,105 @@ namespace TaxiRush2D
 
             SyncZonePosition();
             UpdateZoneIndicatorVisual();
+            SpawnExtraOffers(index);
+        }
+
+        private void ClearExtraOffers()
+        {
+            for (int i = 0; i < extraOffers.Count; i++)
+            {
+                if (extraOffers[i] != null) Destroy(extraOffers[i].gameObject);
+            }
+            extraOffers.Clear();
+        }
+
+        private void SpawnExtraOffers(int primaryIndex)
+        {
+            ClearExtraOffers();
+            if (pickupPoints == null || pickupPoints.Length < 2) return;
+
+            int desiredExtras = Mathf.Min(2, pickupPoints.Length - 1);
+            List<int> used = new List<int> { primaryIndex };
+
+            for (int e = 0; e < desiredExtras; e++)
+            {
+                int chosen = -1;
+                float bestMinDistSqr = -1f;
+                for (int i = 0; i < pickupPoints.Length; i++)
+                {
+                    if (used.Contains(i) || pickupPoints[i] == null) continue;
+                    float minSqr = float.MaxValue;
+                    for (int u = 0; u < used.Count; u++)
+                    {
+                        Transform ut = pickupPoints[used[u]];
+                        if (ut == null) continue;
+                        float d = ((Vector2)pickupPoints[i].position - (Vector2)ut.position).sqrMagnitude;
+                        if (d < minSqr) minSqr = d;
+                    }
+                    if (minSqr > bestMinDistSqr)
+                    {
+                        bestMinDistSqr = minSqr;
+                        chosen = i;
+                    }
+                }
+                if (chosen < 0) break;
+                used.Add(chosen);
+
+                PassengerTrait trait = SelectChoiceOfferTrait(e);
+                Color col = GetColorForTrait(trait, false);
+                string tag = GetOfferTag(trait);
+
+                GameObject bayObj = new GameObject($"ChoicePickupBay_{e}");
+                bayObj.transform.position = pickupPoints[chosen].position;
+                ChoicePickupBay bay = bayObj.AddComponent<ChoicePickupBay>();
+                bay.Init(this, pickupPoints[chosen], trait, col, tag, generatedZoneSprite, generatedRippleSprite, zoneRadius, requiredStopTime, maxBoardingSpeed);
+                extraOffers.Add(bay);
+            }
+        }
+
+        private PassengerTrait SelectChoiceOfferTrait(int slot)
+        {
+            int level = GameManager.Instance != null ? GameManager.Instance.LevelNumber : 1;
+            if (level == 1)
+            {
+                return slot == 0 ? PassengerTrait.NervousGrandma : PassengerTrait.Regular;
+            }
+            if (level == 2)
+            {
+                return slot == 0 ? PassengerTrait.ThrillVip : (Random.value < 0.55f ? PassengerTrait.GetawaySuspect : PassengerTrait.NervousGrandma);
+            }
+            return slot == 0 ? PassengerTrait.GetawaySuspect : PassengerTrait.ThrillVip;
+        }
+
+        private static string GetOfferTag(PassengerTrait trait)
+        {
+            switch (trait)
+            {
+                case PassengerTrait.NervousGrandma: return "$$ SLOW!";
+                case PassengerTrait.ThrillVip: return "$$$ VIP!";
+                case PassengerTrait.GetawaySuspect: return "$$$ HOT!";
+                default: return "$ TAXI!";
+            }
+        }
+
+        public Color GetColorForTrait(PassengerTrait trait, bool hasPassenger)
+        {
+            switch (trait)
+            {
+                case PassengerTrait.NervousGrandma: return grandmaZoneColor;
+                case PassengerTrait.ThrillVip: return vipZoneColor;
+                case PassengerTrait.GetawaySuspect: return getawayZoneColor;
+                default: return hasPassenger ? dropOffZoneColor : pickupZoneColor;
+            }
+        }
+
+        public void PickUpChoiceOffer(Transform targetPoint, PassengerTrait chosenTrait)
+        {
+            if (HasPassenger) return;
+            CurrentTrait = chosenTrait;
+            ActiveTarget = targetPoint;
+            ClearExtraOffers();
+            OnPassengerPickedUp();
         }
 
         public void OnPassengerPickedUp()
@@ -389,6 +516,7 @@ namespace TaxiRush2D
             }
 
             Vector3 pickupPosition = ActiveTarget != null ? ActiveTarget.position : transform.position;
+            ClearExtraOffers();
             HasPassenger = true;
             boardingTimer = 0f;
             hadCrashDuringRide = false;
@@ -634,14 +762,25 @@ namespace TaxiRush2D
 
             if (isNearMiss)
             {
+                if (Time.time <= nearMissStreakExpireTime) nearMissStreak++;
+                else nearMissStreak = 1;
+                nearMissStreakExpireTime = Time.time + 4.5f;
+
                 GameManager.Instance?.RecordNearMiss();
                 AudioManager.Instance?.PlayWhoosh();
+                if (cachedTaxi != null && nearMissStreak >= 2)
+                {
+                    cachedTaxi.AddNitro(4f);
+                }
+                CameraFollow.Instance?.TriggerShake(0.08f, Mathf.Min(0.22f, 0.10f + nearMissStreak * 0.025f));
+                label = nearMissStreak >= 2 ? $"NEAR MISS x{nearMissStreak}!" : label;
             }
             else
             {
                 GameManager.Instance?.RecordDrift();
             }
-            AudioManager.Instance?.PlayStunt(isVip ? 1.15f : 1.0f);
+            float streakPitch = isNearMiss ? 1.0f + Mathf.Min(nearMissStreak - 1, 5) * 0.08f : 1.0f;
+            AudioManager.Instance?.PlayStunt(isVip ? 1.15f * streakPitch : streakPitch);
 
             string vipTag = isVip ? "VIP 2x " : "";
             string cashText = cashToAward > 0 ? $" +${cashToAward}" : " +NITRO";
@@ -1370,6 +1509,112 @@ namespace TaxiRush2D
                 : new Color(0.30f, 1f, 0.50f, 1f);
 
             WorldPopup.Show(new Vector3(position.x, position.y + 0.9f, 0f), text, col, 1.15f);
+        }
+    }
+
+    /// <summary>
+    /// Additional simultaneous waiting passenger bay so the player chooses between 3 live fares on the map.
+    /// </summary>
+    public class ChoicePickupBay : MonoBehaviour
+    {
+        public Color ZoneColor { get; private set; }
+
+        private PassengerManager owner;
+        private Transform targetPoint;
+        private PassengerTrait trait;
+        private SpriteRenderer bracketRenderer;
+        private SpriteRenderer rippleRenderer;
+        private float requiredStopTime;
+        private float maxBoardingSpeed;
+        private float baseDiameter;
+        private float boardingTimer;
+
+        public void Init(PassengerManager pm, Transform point, PassengerTrait t, Color color, string label,
+            Sprite bracketSprite, Sprite rippleSprite, float radius, float stopTime, float maxSpeed)
+        {
+            owner = pm;
+            targetPoint = point;
+            trait = t;
+            ZoneColor = color;
+            requiredStopTime = stopTime;
+            maxBoardingSpeed = maxSpeed;
+            baseDiameter = Mathf.Max(0.5f, radius) * 1.65f;
+
+            CircleCollider2D col = gameObject.AddComponent<CircleCollider2D>();
+            col.isTrigger = true;
+            col.radius = Mathf.Max(0.5f, radius);
+
+            GameObject vis = new GameObject("Bracket");
+            vis.transform.SetParent(transform, false);
+            bracketRenderer = vis.AddComponent<SpriteRenderer>();
+            bracketRenderer.sprite = bracketSprite;
+            bracketRenderer.color = color;
+            bracketRenderer.sortingOrder = 5;
+
+            GameObject rip = new GameObject("Ripple");
+            rip.transform.SetParent(transform, false);
+            rippleRenderer = rip.AddComponent<SpriteRenderer>();
+            rippleRenderer.sprite = rippleSprite;
+            rippleRenderer.color = new Color(color.r, color.g, color.b, 0.45f);
+            rippleRenderer.sortingOrder = 5;
+
+            GameObject lblObj = new GameObject("OfferTag");
+            lblObj.transform.SetParent(transform, false);
+            lblObj.transform.localPosition = new Vector3(0f, 1.55f, 0f);
+            TMPro.TextMeshPro tmp = lblObj.AddComponent<TMPro.TextMeshPro>();
+            tmp.text = label;
+            tmp.fontSize = 3.8f;
+            tmp.fontStyle = TMPro.FontStyles.Bold;
+            tmp.alignment = TMPro.TextAlignmentOptions.Center;
+            tmp.color = color;
+            tmp.outlineWidth = 0.25f;
+            tmp.outlineColor = new Color32(10, 14, 22, 235);
+            tmp.enableWordWrapping = false;
+            tmp.sortingOrder = 14;
+        }
+
+        private void Update()
+        {
+            if (bracketRenderer != null)
+            {
+                float tighten = Mathf.Lerp(1f, 0.78f, requiredStopTime > 0f ? Mathf.Clamp01(boardingTimer / requiredStopTime) : 0f);
+                float pulse = 1f + 0.05f * Mathf.Sin(Time.time * 5.2f);
+                bracketRenderer.transform.localScale = Vector3.one * (baseDiameter * tighten * pulse);
+            }
+            if (rippleRenderer != null)
+            {
+                float phase = Mathf.Repeat(Time.time * 0.65f + 0.3f, 1f);
+                rippleRenderer.transform.localScale = Vector3.one * (baseDiameter * Mathf.Lerp(0.55f, 1.25f, phase));
+                rippleRenderer.color = new Color(ZoneColor.r, ZoneColor.g, ZoneColor.b, (1f - phase) * 0.48f);
+            }
+        }
+
+        private void OnTriggerStay2D(Collider2D other)
+        {
+            if (owner == null || owner.HasPassenger) return;
+            Transform p = other.transform;
+            while (p != null && !p.CompareTag("Player")) p = p.parent;
+            if (p == null) return;
+
+            Rigidbody2D rb = p.GetComponentInParent<Rigidbody2D>();
+            float speed = rb != null ? UnityCompat.GetVelocity(rb).magnitude : 0f;
+            if (speed <= maxBoardingSpeed)
+            {
+                boardingTimer += Time.deltaTime;
+                if (boardingTimer >= requiredStopTime)
+                {
+                    owner.PickUpChoiceOffer(targetPoint, trait);
+                }
+            }
+            else
+            {
+                boardingTimer = Mathf.Max(0f, boardingTimer - Time.deltaTime * 0.5f);
+            }
+        }
+
+        private void OnTriggerExit2D(Collider2D other)
+        {
+            boardingTimer = 0f;
         }
     }
 }

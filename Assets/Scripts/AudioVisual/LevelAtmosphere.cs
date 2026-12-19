@@ -44,6 +44,83 @@ namespace TaxiRush2D
             }
             AttachDropShadows();
             SetupGasStationPitStop();
+            SpawnDestructibleSidewalkProps();
+        }
+
+        private void SpawnDestructibleSidewalkProps()
+        {
+            Sprite crateSprite = BuildCratePropSprite();
+            GameObject container = new GameObject("DestructibleProps");
+            List<Vector3> placed = new List<Vector3>();
+            const float minDistSqr = 8.5f * 8.5f;
+            const int maxProps = 18;
+
+            Tilemap[] tilemaps = UnityCompat.FindAll<Tilemap>();
+            for (int t = 0; t < tilemaps.Length && placed.Count < maxProps; t++)
+            {
+                Tilemap tm = tilemaps[t];
+                if (tm == null || !tm.gameObject.name.ToLowerInvariant().Contains("sidewalk")) continue;
+
+                BoundsInt cb = tm.cellBounds;
+                int step = 0;
+                foreach (Vector3Int cell in cb.allPositionsWithin)
+                {
+                    if (placed.Count >= maxProps) break;
+                    if (tm.GetTile(cell) == null) continue;
+                    step++;
+                    if (step % 11 != 0) continue;
+
+                    Vector3 worldPos = tm.GetCellCenterWorld(cell);
+                    bool tooClose = false;
+                    for (int k = 0; k < placed.Count; k++)
+                    {
+                        if (((Vector2)placed[k] - (Vector2)worldPos).sqrMagnitude < minDistSqr)
+                        {
+                            tooClose = true;
+                            break;
+                        }
+                    }
+                    if (tooClose) continue;
+
+                    placed.Add(worldPos);
+                    GameObject prop = new GameObject($"SidewalkProp_{placed.Count}");
+                    prop.transform.SetParent(container.transform, false);
+                    prop.transform.position = worldPos;
+                    prop.transform.rotation = Quaternion.Euler(0f, 0f, (placed.Count * 37f) % 360f);
+
+                    SpriteRenderer sr = prop.AddComponent<SpriteRenderer>();
+                    sr.sprite = crateSprite;
+                    sr.color = (placed.Count % 2 == 0)
+                        ? new Color(0.84f, 0.68f, 0.44f, 1f) // Cardboard crate
+                        : new Color(0.58f, 0.66f, 0.72f, 1f); // Metal recycling bin
+                    sr.sortingOrder = 5;
+
+                    CircleCollider2D trig = prop.AddComponent<CircleCollider2D>();
+                    trig.isTrigger = true;
+                    trig.radius = 0.42f;
+                    prop.AddComponent<DestructibleProp>();
+                }
+            }
+        }
+
+        private Sprite BuildCratePropSprite()
+        {
+            const int size = 32;
+            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point };
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    bool outer = x < 3 || x >= size - 3 || y < 3 || y >= size - 3;
+                    bool cross = Mathf.Abs(x - y) < 2 || Mathf.Abs((size - 1 - x) - y) < 2;
+                    Color c = outer
+                        ? new Color(0.18f, 0.16f, 0.14f, 1f)
+                        : (cross ? new Color(0.75f, 0.75f, 0.75f, 1f) : Color.white);
+                    tex.SetPixel(x, y, c);
+                }
+            }
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 42f);
         }
 
         private void SetupGasStationPitStop()
@@ -131,6 +208,13 @@ namespace TaxiRush2D
                 legacyOverlay.SetActive(false);
             }
 
+            // Remove orange construction detour block sitting inside Level 2 road
+            GameObject detourBlock = GameObject.Find("StreetConstructionDetour");
+            if (detourBlock != null)
+            {
+                detourBlock.SetActive(false);
+            }
+
             if (!elevateLamps) return;
 
             // Bump existing scene StreetLamp glow SpriteRenderers (Order=3) above the atmosphere tint (Order=3)
@@ -169,15 +253,18 @@ namespace TaxiRush2D
 
             if (isNight)
             {
-                tintQuadRenderer.color = new Color(0.04f, 0.07f, 0.20f, 0.48f);
+                // Crisp high-contrast midnight-blue wash so streetlights/headlights/bays punch through
+                tintQuadRenderer.color = new Color(0.03f, 0.06f, 0.18f, 0.44f);
             }
             else if (isSunset)
             {
-                tintQuadRenderer.color = new Color(1f, 0.56f, 0.26f, 0.15f);
+                // Very subtle warm sunset kiss — keeps dark charcoal asphalt clean (no orange cellophane mud)
+                tintQuadRenderer.color = new Color(1f, 0.62f, 0.30f, 0.06f);
             }
             else
             {
-                tintQuadRenderer.color = new Color(1f, 0.88f, 0.58f, 0.12f);
+                // Morning Suburbs: crisp near-transparent warmth so new sage grass & dark asphalt shine naturally
+                tintQuadRenderer.color = new Color(1f, 0.92f, 0.72f, 0.035f);
             }
         }
 
@@ -278,7 +365,10 @@ namespace TaxiRush2D
 
         private Sprite BuildRadialGlowSprite()
         {
-            const int size = 64;
+            Sprite loaded = Resources.Load<Sprite>("VFX/StreetLampGlow");
+            if (loaded != null) return loaded;
+
+            const int size = 128;
             lampGlowTex = new Texture2D(size, size, TextureFormat.RGBA32, false)
             {
                 filterMode = FilterMode.Bilinear
@@ -369,6 +459,66 @@ namespace TaxiRush2D
             AudioManager.Instance?.PlayPickup();
             WorldPopup.Show(transform.position + Vector3.up * 1.4f, "PIT STOP! +40 HP & NITRO", new Color(0.24f, 1f, 0.54f, 1f), 1.05f);
             readyAtTime = Time.time + CooldownSeconds;
+        }
+    }
+
+    public class DestructibleProp : MonoBehaviour
+    {
+        private bool smashed;
+        private Vector3 homePos;
+        private Quaternion homeRot;
+        private Vector3 homeScale;
+        private SpriteRenderer sr;
+        private Collider2D col;
+
+        private void Awake()
+        {
+            homePos = transform.position;
+            homeRot = transform.rotation;
+            homeScale = transform.localScale;
+            sr = GetComponent<SpriteRenderer>();
+            col = GetComponent<Collider2D>();
+        }
+
+        private void OnTriggerEnter2D(Collider2D other)
+        {
+            if (smashed) return;
+            Transform p = other.transform;
+            while (p != null && !p.CompareTag("Player")) p = p.parent;
+            if (p == null) return;
+
+            smashed = true;
+            if (col != null) col.enabled = false;
+            Vector2 dir = ((Vector2)transform.position - (Vector2)p.position).normalized;
+            if (dir.sqrMagnitude < 0.01f) dir = Vector2.up;
+            AudioManager.Instance?.PlayScare();
+            CameraFollow.Instance?.TriggerShake(0.06f, 0.08f);
+            StartCoroutine(SmashRoutine(dir));
+        }
+
+        private System.Collections.IEnumerator SmashRoutine(Vector2 dir)
+        {
+            float elapsed = 0f;
+            const float dur = 0.42f;
+            float spin = (Random.value > 0.5f ? 1f : -1f) * Random.Range(420f, 700f);
+            while (elapsed < dur)
+            {
+                float dt = Time.deltaTime;
+                elapsed += dt;
+                float t = Mathf.Clamp01(elapsed / dur);
+                transform.position = homePos + (Vector3)(dir * (2.2f * (1f - (1f - t) * (1f - t))));
+                transform.Rotate(0f, 0f, spin * dt);
+                transform.localScale = homeScale * Mathf.Lerp(1f, 0.2f, t);
+                yield return null;
+            }
+            if (sr != null) sr.enabled = false;
+            yield return new WaitForSeconds(18f);
+            transform.position = homePos;
+            transform.rotation = homeRot;
+            transform.localScale = homeScale;
+            if (sr != null) sr.enabled = true;
+            if (col != null) col.enabled = true;
+            smashed = false;
         }
     }
 }

@@ -13,9 +13,10 @@ namespace TaxiRush2D
         [SerializeField] private Vector3 offset = new Vector3(0f, 0f, -10f);
         [SerializeField] private float lookAheadFactor = 0.28f;
         [SerializeField] private float maxLookAheadDistance = 2.8f;
+        [SerializeField] private float arcadeBaseOrthoSize = 10.5f;
 
         private Camera cachedCamera;
-        private float baseOrthoSize = 13f;
+        private float baseOrthoSize = 10.5f;
         private Rigidbody2D targetRb;
         private TaxiController targetTaxi;
         private float shakeDuration = 0.22f;
@@ -30,7 +31,8 @@ namespace TaxiRush2D
             cachedCamera = GetComponent<Camera>();
             if (cachedCamera != null && cachedCamera.orthographic)
             {
-                baseOrthoSize = cachedCamera.orthographicSize;
+                baseOrthoSize = arcadeBaseOrthoSize;
+                cachedCamera.orthographicSize = baseOrthoSize;
             }
         }
 
@@ -112,10 +114,10 @@ namespace TaxiRush2D
                 }
             }
 
-            // Dynamic speed + Nitro zoom
+            // Dynamic speed + Nitro zoom (capped tighter so taxi stays chunky & readable)
             if (cachedCamera != null && cachedCamera.orthographic)
             {
-                float targetOrtho = baseOrthoSize + (speedRatio * 1.0f) + (isNitro ? 0.85f : 0f);
+                float targetOrtho = baseOrthoSize + (speedRatio * 0.80f) + (isNitro ? 0.60f : 0f);
                 cachedCamera.orthographicSize = Mathf.Lerp(cachedCamera.orthographicSize, targetOrtho, Time.deltaTime * 3.5f);
             }
 
