@@ -43,6 +43,7 @@ namespace TaxiRush2D
         [SerializeField] private float sirenInterval = 3f;
 
         public bool IsChasing { get; private set; }
+        public bool CanChase => allowChase;
 
         private int currentWaypointIndex;
         private Rigidbody2D rb;

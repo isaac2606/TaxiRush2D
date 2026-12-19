@@ -26,6 +26,10 @@ namespace TaxiRush2D
 
         public float TimeRemaining { get; private set; }
         public int CurrentFare { get; private set; }
+        public int BaseFares { get; private set; }
+        public int TotalTips { get; private set; }
+        public int TotalPenalties { get; private set; }
+        public float DamageTaken { get; private set; }
         public int ComboMultiplier { get; private set; } = 1;
         public bool IsGameActive { get; private set; } = true;
 
@@ -51,6 +55,10 @@ namespace TaxiRush2D
 
             TimeRemaining = levelDurationSeconds;
             CurrentFare = 0;
+            BaseFares = 0;
+            TotalTips = 0;
+            TotalPenalties = 0;
+            DamageTaken = 0f;
             ComboMultiplier = 1;
             IsGameActive = true;
         }
@@ -110,7 +118,10 @@ namespace TaxiRush2D
             {
                 int clampedMaxCombo = Mathf.Max(1, maxComboMultiplier);
                 ComboMultiplier = Mathf.Min(ComboMultiplier + 1, clampedMaxCombo);
-                CurrentFare += baseAmount * ComboMultiplier;
+                int totalAward = baseAmount * ComboMultiplier;
+                BaseFares += baseAmount;
+                TotalTips += Mathf.Max(0, totalAward - baseAmount);
+                CurrentFare += totalAward;
 
                 if (fastDeliveryTimeBonus > 0f)
                 {
@@ -124,6 +135,7 @@ namespace TaxiRush2D
             {
                 // Preserve ComboMultiplier when collecting FareBonus pickups (TestingTable T07).
                 // Slow passenger deliveries explicitly call ResetCombo() when the delivery timer expires.
+                BaseFares += baseAmount;
                 CurrentFare += baseAmount;
             }
 
@@ -149,8 +161,18 @@ namespace TaxiRush2D
         public void DeductFare(int penalty)
         {
             if (!IsGameActive || penalty <= 0) return;
+            TotalPenalties += penalty;
             CurrentFare = Mathf.Max(0, CurrentFare - penalty);
             OnFareUpdated?.Invoke(CurrentFare, targetFareQuota);
+        }
+
+        /// <summary>
+        /// Records cumulative hull damage taken during the shift for the results breakdown.
+        /// </summary>
+        public void RecordDamage(float amount)
+        {
+            if (amount <= 0f) return;
+            DamageTaken += amount;
         }
 
         /// <summary>

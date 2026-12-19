@@ -42,6 +42,11 @@ namespace TaxiRush2D
         private Camera mainCam;
         private TMP_Text objectiveStatusText;
         private TMP_Text speedText;
+        private GameObject pursuitBadgeRoot;
+        private Image pursuitBadgeBg;
+        private TMP_Text pursuitBadgeText;
+        private PatrolCarAI[] cachedPatrols;
+        private float nextPatrolRefreshTime;
         private GameObject patienceBarRoot;
         private Image patienceBarFill;
         private RectTransform offscreenIndicatorRect;
@@ -73,6 +78,8 @@ namespace TaxiRush2D
             WireOverlayButtons();
             BindEvents();
             passengerManager = UnityCompat.FindFirst<PassengerManager>();
+            cachedPatrols = UnityCompat.FindAll<PatrolCarAI>();
+            nextPatrolRefreshTime = Time.unscaledTime + 2f;
             mainCam = Camera.main;
             if (boundTaxi != null) boundTaxiRb = boundTaxi.GetComponent<Rigidbody2D>();
         }
@@ -151,6 +158,7 @@ namespace TaxiRush2D
             UpdateObjectiveStatus();
             UpdateSpeedometer();
             UpdateOffscreenIndicator();
+            UpdatePursuitBadge();
         }
 
         private void EnsureOptionalHudLabels()
@@ -163,14 +171,20 @@ namespace TaxiRush2D
                 rect.anchorMin = new Vector2(0.5f, 0.5f);
                 rect.anchorMax = new Vector2(0.5f, 0.5f);
                 rect.pivot = new Vector2(0.5f, 0.5f);
-                rect.anchoredPosition = new Vector2(0f, 92f);
-                rect.sizeDelta = new Vector2(540f, 64f);
+                rect.anchoredPosition = new Vector2(0f, 108f);
+                rect.sizeDelta = new Vector2(600f, 128f);
                 TextMeshProUGUI tmp = summaryObj.GetComponent<TextMeshProUGUI>();
                 if (tmp.font == null && timerText != null) tmp.font = timerText.font;
-                tmp.fontSize = 26;
+                tmp.fontSize = 21;
                 tmp.alignment = TextAlignmentOptions.Center;
                 tmp.color = Color.white;
                 winSummaryText = tmp;
+            }
+            else if (winSummaryText != null)
+            {
+                RectTransform rect = winSummaryText.rectTransform;
+                rect.sizeDelta = new Vector2(Mathf.Max(rect.sizeDelta.x, 600f), Mathf.Max(rect.sizeDelta.y, 128f));
+                winSummaryText.fontSize = Mathf.Min(winSummaryText.fontSize, 22);
             }
 
             Transform mmFrame = transform.Find("MinimapFrame");
@@ -272,6 +286,38 @@ namespace TaxiRush2D
                 offscreenIndicatorImage.raycastTarget = false;
                 obj.SetActive(false);
             }
+
+            if (pursuitBadgeRoot == null)
+            {
+                pursuitBadgeRoot = new GameObject("PursuitBadge", typeof(RectTransform), typeof(Image));
+                pursuitBadgeRoot.transform.SetParent(transform, false);
+                RectTransform badgeRect = pursuitBadgeRoot.GetComponent<RectTransform>();
+                badgeRect.anchorMin = new Vector2(1f, 1f);
+                badgeRect.anchorMax = new Vector2(1f, 1f);
+                badgeRect.pivot = new Vector2(1f, 1f);
+                badgeRect.anchoredPosition = new Vector2(-28f, -118f);
+                badgeRect.sizeDelta = new Vector2(168f, 36f);
+                pursuitBadgeBg = pursuitBadgeRoot.GetComponent<Image>();
+                pursuitBadgeBg.color = new Color(0.12f, 0.18f, 0.24f, 0.86f);
+                pursuitBadgeBg.raycastTarget = false;
+
+                GameObject txtObj = new GameObject("Label", typeof(RectTransform), typeof(TextMeshProUGUI));
+                txtObj.transform.SetParent(pursuitBadgeRoot.transform, false);
+                RectTransform txtRect = txtObj.GetComponent<RectTransform>();
+                txtRect.anchorMin = Vector2.zero;
+                txtRect.anchorMax = Vector2.one;
+                txtRect.offsetMin = Vector2.zero;
+                txtRect.offsetMax = Vector2.zero;
+                pursuitBadgeText = txtObj.GetComponent<TextMeshProUGUI>();
+                if (pursuitBadgeText.font == null && timerText != null) pursuitBadgeText.font = timerText.font;
+                pursuitBadgeText.fontSize = 18;
+                pursuitBadgeText.fontStyle = FontStyles.Bold;
+                pursuitBadgeText.alignment = TextAlignmentOptions.Center;
+                pursuitBadgeText.color = new Color(0.55f, 0.92f, 0.65f, 1f);
+                pursuitBadgeText.text = "CLEAR";
+                pursuitBadgeText.raycastTarget = false;
+                pursuitBadgeRoot.SetActive(false);
+            }
         }
 
         private Sprite BuildEdgeArrowSprite()
@@ -358,7 +404,7 @@ namespace TaxiRush2D
         {
             if (offscreenIndicatorRect == null) return;
             if (mainCam == null) mainCam = Camera.main;
-            if (passengerManager == null) passengerManager = FindFirstObjectByType<PassengerManager>();
+            if (passengerManager == null) passengerManager = UnityCompat.FindFirst<PassengerManager>();
 
             if (mainCam == null || passengerManager == null || passengerManager.ActiveTarget == null)
             {
@@ -394,6 +440,65 @@ namespace TaxiRush2D
                 offscreenIndicatorImage.color = passengerManager.HasPassenger
                     ? new Color(0.22f, 0.90f, 1f, 0.95f)
                     : new Color(0.28f, 0.96f, 0.48f, 0.95f);
+            }
+        }
+
+        private void UpdatePursuitBadge()
+        {
+            if (pursuitBadgeRoot == null || pursuitBadgeText == null || pursuitBadgeBg == null) return;
+
+            if (Time.unscaledTime >= nextPatrolRefreshTime)
+            {
+                cachedPatrols = UnityCompat.FindAll<PatrolCarAI>();
+                nextPatrolRefreshTime = Time.unscaledTime + 2f;
+            }
+
+            if (cachedPatrols == null || cachedPatrols.Length == 0)
+            {
+                if (pursuitBadgeRoot.activeSelf) pursuitBadgeRoot.SetActive(false);
+                return;
+            }
+
+            bool anyChasing = false;
+            bool anySpotted = false;
+            Vector2 playerPos = boundTaxi != null ? (Vector2)boundTaxi.transform.position : Vector2.zero;
+            bool hasPlayer = boundTaxi != null;
+            const float spottedSqrDist = 12f * 12f;
+
+            for (int i = 0; i < cachedPatrols.Length; i++)
+            {
+                PatrolCarAI p = cachedPatrols[i];
+                if (p == null) continue;
+                if (p.IsChasing)
+                {
+                    anyChasing = true;
+                    break;
+                }
+                if (hasPlayer && ((Vector2)p.transform.position - playerPos).sqrMagnitude <= spottedSqrDist)
+                {
+                    anySpotted = true;
+                }
+            }
+
+            pursuitBadgeRoot.SetActive(true);
+            if (anyChasing)
+            {
+                float pulse = 0.72f + 0.28f * Mathf.Sin(Time.unscaledTime * 14f);
+                pursuitBadgeBg.color = new Color(0.75f * pulse, 0.12f, 0.14f, 0.92f);
+                pursuitBadgeText.color = Color.white;
+                pursuitBadgeText.text = "PURSUIT!";
+            }
+            else if (anySpotted)
+            {
+                pursuitBadgeBg.color = new Color(0.68f, 0.45f, 0.08f, 0.88f);
+                pursuitBadgeText.color = new Color(1f, 0.92f, 0.45f, 1f);
+                pursuitBadgeText.text = "SPOTTED";
+            }
+            else
+            {
+                pursuitBadgeBg.color = new Color(0.10f, 0.22f, 0.16f, 0.80f);
+                pursuitBadgeText.color = new Color(0.45f, 0.95f, 0.62f, 1f);
+                pursuitBadgeText.text = "CLEAR";
             }
         }
 
@@ -538,8 +643,21 @@ namespace TaxiRush2D
             {
                 string starDisplay = new string('*', stars) + new string('-', Mathf.Max(0, 3 - stars));
                 int bestFare = SaveManager.Instance != null ? SaveManager.Instance.GetBestFare(levelNum) : lastFare;
-                int rem = GameManager.Instance != null ? Mathf.Max(0, Mathf.CeilToInt(GameManager.Instance.TimeRemaining)) : 0;
-                winSummaryText.text = $"Fare: ${lastFare} / ${lastQuota}  (Best: ${bestFare})\nTime Left: {rem / 60:00}:{rem % 60:00}  |  Stars: {starDisplay}";
+                GameManager gm = GameManager.Instance;
+                int rem = gm != null ? Mathf.Max(0, Mathf.CeilToInt(gm.TimeRemaining)) : 0;
+                int baseFares = gm != null ? gm.BaseFares : lastFare;
+                int tips = gm != null ? gm.TotalTips : 0;
+                int penalties = gm != null ? gm.TotalPenalties : 0;
+                int dmg = gm != null ? Mathf.RoundToInt(gm.DamageTaken) : 0;
+                string starHint = stars >= 3
+                    ? "MAX STARS!"
+                    : (stars == 2 ? $"3* at ${Mathf.CeilToInt(lastQuota * 1.5f)}" : $"2* at ${Mathf.CeilToInt(lastQuota * 1.25f)}");
+
+                winSummaryText.text =
+                    $"Fare: ${lastFare} / ${lastQuota}  (Best: ${bestFare})\n" +
+                    $"Base: ${baseFares}  |  Tips: +${tips}  |  Penalties: -${penalties}\n" +
+                    $"Damage: {dmg} HP  |  Time Left: {rem / 60:00}:{rem % 60:00}\n" +
+                    $"Stars: {starDisplay}  ({starHint})";
             }
 
             AudioManager.Instance?.PlayCash();
@@ -562,7 +680,15 @@ namespace TaxiRush2D
             SceneFlowManager.UpdateCursorState(true);
             if (gameOverReasonText != null)
             {
-                gameOverReasonText.text = $"{reason}\nFare Earned: ${lastFare} / ${lastQuota}";
+                GameManager gm = GameManager.Instance;
+                int baseFares = gm != null ? gm.BaseFares : lastFare;
+                int tips = gm != null ? gm.TotalTips : 0;
+                int penalties = gm != null ? gm.TotalPenalties : 0;
+                int dmg = gm != null ? Mathf.RoundToInt(gm.DamageTaken) : 0;
+                gameOverReasonText.text =
+                    $"{reason}\n" +
+                    $"Fare: ${lastFare} / ${lastQuota}  (Base: ${baseFares} | Tips: +${tips})\n" +
+                    $"Penalties: -${penalties}  |  Damage: {dmg} HP";
             }
             if (gameOverPanel != null) gameOverPanel.SetActive(true);
         }

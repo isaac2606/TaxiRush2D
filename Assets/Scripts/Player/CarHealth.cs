@@ -88,6 +88,7 @@ namespace TaxiRush2D
             if (CurrentHealth <= 0f || amount <= 0f) return;
 
             CurrentHealth = Mathf.Max(0f, CurrentHealth - amount);
+            GameManager.Instance?.RecordDamage(amount);
             UpdateLowHealthSmoke();
             OnHealthChanged?.Invoke(HealthNormalized);
             CameraFollow.Instance?.TriggerShake(0.20f, Mathf.Clamp(amount * 0.015f, 0.14f, 0.42f));
@@ -141,9 +142,49 @@ namespace TaxiRush2D
             TakeDamage(damage);
             GameManager.Instance?.DeductFare(10);
             UnityCompat.FindFirst<PassengerManager>()?.NotifyCrash();
-            SpawnCrashSparks(collision.contactCount > 0 ? (Vector3)collision.GetContact(0).point : transform.position);
+            Vector3 hitPos = collision.contactCount > 0 ? (Vector3)collision.GetContact(0).point : transform.position;
+            SpawnCrashSparks(hitPos);
+            SpawnCrashPenaltyPopup(hitPos, 10);
 
             AudioManager.Instance?.PlayCrash();
+        }
+
+        private void SpawnCrashPenaltyPopup(Vector3 hitPos, int penalty)
+        {
+            GameObject popup = new GameObject("CrashPenaltyPopup");
+            popup.transform.position = new Vector3(hitPos.x, hitPos.y + 0.9f, 0f);
+
+            TextMesh textMesh = popup.AddComponent<TextMesh>();
+            textMesh.text = $"-${penalty} CRASH";
+            textMesh.anchor = TextAnchor.MiddleCenter;
+            textMesh.alignment = TextAlignment.Center;
+            textMesh.fontSize = 44;
+            textMesh.characterSize = 0.08f;
+            textMesh.color = new Color(1f, 0.25f, 0.22f, 1f);
+
+            MeshRenderer mr = popup.GetComponent<MeshRenderer>();
+            if (mr != null) mr.sortingOrder = 26;
+
+            StartCoroutine(AnimateCrashPopup(popup, textMesh, textMesh.color));
+        }
+
+        private static IEnumerator AnimateCrashPopup(GameObject popup, TextMesh textMesh, Color initialColor)
+        {
+            const float duration = 0.78f;
+            float elapsed = 0f;
+            while (elapsed < duration && popup != null)
+            {
+                float dt = Time.unscaledDeltaTime;
+                elapsed += dt;
+                float t = Mathf.Clamp01(elapsed / duration);
+                popup.transform.position += Vector3.up * (dt * 1.1f);
+                if (textMesh != null)
+                {
+                    textMesh.color = new Color(initialColor.r, initialColor.g, initialColor.b, 1f - t);
+                }
+                yield return null;
+            }
+            if (popup != null) Destroy(popup);
         }
 
         private void SpawnCrashSparks(Vector3 hitPos)
