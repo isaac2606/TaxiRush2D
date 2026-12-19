@@ -21,17 +21,24 @@ namespace TaxiRush2D
         [SerializeField] private float amount = 25f;
         [SerializeField] private int fareBonus = 25;
         [SerializeField] private bool destroyOnTrigger = true;
+        [SerializeField] private bool respawnPickups = true;
+        [SerializeField] private float respawnCooldown = 18f;
 
         private bool hasTriggered;
+        private Collider2D cachedCollider;
+        private SpriteRenderer[] cachedRenderers;
+        private Vector3 originalScale;
 
         private void Awake()
         {
-            Collider2D itemCollider = GetComponent<Collider2D>();
-            if (itemCollider == null)
+            cachedCollider = GetComponent<Collider2D>();
+            cachedRenderers = GetComponentsInChildren<SpriteRenderer>();
+            originalScale = transform.localScale;
+            if (cachedCollider == null)
             {
                 Debug.LogError($"{nameof(PickupHazard)} on {name} requires a Collider2D.", this);
             }
-            else if (!itemCollider.isTrigger)
+            else if (!cachedCollider.isTrigger)
             {
                 Debug.LogWarning($"{nameof(PickupHazard)} on {name} requires a trigger Collider2D.", this);
             }
@@ -110,7 +117,44 @@ namespace TaxiRush2D
 
             hasTriggered = true;
             SpawnImpactEffect();
-            if (destroyOnTrigger) Destroy(gameObject);
+            bool shouldRespawn = respawnPickups && itemType != PickupHazardType.RoadblockHazard && respawnCooldown > 0f;
+            if (shouldRespawn)
+            {
+                StartCoroutine(RespawnRoutine());
+            }
+            else if (destroyOnTrigger)
+            {
+                Destroy(gameObject);
+            }
+        }
+
+        private IEnumerator RespawnRoutine()
+        {
+            if (cachedCollider != null) cachedCollider.enabled = false;
+            for (int i = 0; i < cachedRenderers.Length; i++)
+            {
+                if (cachedRenderers[i] != null) cachedRenderers[i].enabled = false;
+            }
+
+            yield return new WaitForSeconds(respawnCooldown);
+
+            for (int i = 0; i < cachedRenderers.Length; i++)
+            {
+                if (cachedRenderers[i] != null) cachedRenderers[i].enabled = true;
+            }
+            if (cachedCollider != null) cachedCollider.enabled = true;
+
+            float elapsed = 0f;
+            const float popIn = 0.35f;
+            while (elapsed < popIn)
+            {
+                elapsed += Time.deltaTime;
+                float t = Mathf.Clamp01(elapsed / popIn);
+                transform.localScale = Vector3.Lerp(Vector3.zero, originalScale, t);
+                yield return null;
+            }
+            transform.localScale = originalScale;
+            hasTriggered = false;
         }
 
         private void PlaySfx(AudioCue cue)

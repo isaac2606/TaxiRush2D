@@ -17,9 +17,11 @@ namespace TaxiRush2D
         [SerializeField] private Transform[] pickupPoints;
         [SerializeField] private Transform[] dropOffPoints;
         [SerializeField] private int baseFareReward = 75;
+        [SerializeField] private int vipFareReward = 120;
 
         [Header("Delivery Settings")]
         [SerializeField] private float deliveryTimeLimit = 28f;
+        [SerializeField] private float vipTimeMultiplier = 0.78f;
         [SerializeField] private float zoneRadius = 2.2f;
         [SerializeField] private float requiredStopTime = 0.75f;
         [SerializeField] private float maxBoardingSpeed = 3.5f;
@@ -28,14 +30,17 @@ namespace TaxiRush2D
         [SerializeField] private bool showZoneIndicator = true;
         [SerializeField] private Color pickupZoneColor = new Color(0.18f, 0.95f, 0.45f, 0.92f);
         [SerializeField] private Color dropOffZoneColor = new Color(0.18f, 0.88f, 1f, 0.95f);
+        [SerializeField] private Color vipZoneColor = new Color(1f, 0.84f, 0.16f, 0.96f);
 
         public Transform ActiveTarget { get; private set; }
         public bool HasPassenger { get; private set; }
+        public bool IsVipPassenger { get; private set; }
+        public float ActiveDeliveryTimeLimit => IsVipPassenger ? deliveryTimeLimit * vipTimeMultiplier : deliveryTimeLimit;
         public float DeliveryTimeRemaining => HasPassenger
-            ? Mathf.Max(0f, deliveryTimeLimit - (Time.time - deliveryStartTime))
+            ? Mathf.Max(0f, ActiveDeliveryTimeLimit - (Time.time - deliveryStartTime))
             : 0f;
-        public float DeliveryPatienceNormalized => HasPassenger && deliveryTimeLimit > 0f
-            ? Mathf.Clamp01(DeliveryTimeRemaining / deliveryTimeLimit)
+        public float DeliveryPatienceNormalized => HasPassenger && ActiveDeliveryTimeLimit > 0f
+            ? Mathf.Clamp01(DeliveryTimeRemaining / ActiveDeliveryTimeLimit)
             : 0f;
         public float BoardingProgress => !HasPassenger && requiredStopTime > 0f
             ? Mathf.Clamp01(boardingTimer / requiredStopTime)
@@ -54,6 +59,7 @@ namespace TaxiRush2D
         private Transform cachedPlayerTransform;
 
         private const int BoardingRingSegments = 36;
+        private int deliveriesSpawned;
         private float deliveryStartTime;
         private bool deliveryTimerExpired;
         private int lastPickupIndex = -1;
@@ -119,7 +125,7 @@ namespace TaxiRush2D
                 boardingRingRenderer.enabled = false;
             }
 
-            if (HasPassenger && !deliveryTimerExpired && (Time.time - deliveryStartTime > deliveryTimeLimit))
+            if (HasPassenger && !deliveryTimerExpired && (Time.time - deliveryStartTime > ActiveDeliveryTimeLimit))
             {
                 deliveryTimerExpired = true;
                 GameManager.Instance?.ResetCombo();
@@ -139,6 +145,8 @@ namespace TaxiRush2D
                 return;
             }
 
+            deliveriesSpawned++;
+            IsVipPassenger = deliveriesSpawned > 1 && (deliveriesSpawned % 3 == 0 || Random.value < 0.25f);
             int index = PickNextIndex(pickupPoints, lastPickupIndex, ActiveTarget != null ? ActiveTarget.position : (Vector3?)null);
             lastPickupIndex = index;
             ActiveTarget = pickupPoints[index];
@@ -188,6 +196,9 @@ namespace TaxiRush2D
             int fareBefore = GameManager.Instance != null ? GameManager.Instance.CurrentFare : 0;
             int appliedCombo = 1;
 
+            int currentBaseFare = IsVipPassenger ? vipFareReward : baseFareReward;
+            bool wasVip = IsVipPassenger;
+
             if (GameManager.Instance != null)
             {
                 if (!fastDelivery)
@@ -195,17 +206,17 @@ namespace TaxiRush2D
                     GameManager.Instance.ResetCombo();
                 }
 
-                GameManager.Instance.AddFare(baseFareReward, fastDelivery);
+                GameManager.Instance.AddFare(currentBaseFare, fastDelivery);
                 appliedCombo = GameManager.Instance.ComboMultiplier;
             }
 
             int earnedAmount = GameManager.Instance != null
-                ? Mathf.Max(baseFareReward, GameManager.Instance.CurrentFare - fareBefore)
-                : baseFareReward;
+                ? Mathf.Max(currentBaseFare, GameManager.Instance.CurrentFare - fareBefore)
+                : currentBaseFare;
 
             AudioManager.Instance?.PlayCash();
-            int tipAmount = Mathf.Max(0, earnedAmount - baseFareReward);
-            SpawnDeliveryPopup(dropOffPosition, baseFareReward, tipAmount, fastDelivery ? appliedCombo : 1);
+            int tipAmount = Mathf.Max(0, earnedAmount - currentBaseFare);
+            SpawnDeliveryPopup(dropOffPosition, currentBaseFare, tipAmount, fastDelivery ? appliedCombo : 1, wasVip);
 
             if (GameManager.Instance == null || GameManager.Instance.IsGameActive)
             {
@@ -236,7 +247,7 @@ namespace TaxiRush2D
 
             if (HasPassenger)
             {
-                bool fastAndClean = (Time.time - deliveryStartTime) <= deliveryTimeLimit && !hadCrashDuringRide;
+                bool fastAndClean = (Time.time - deliveryStartTime) <= ActiveDeliveryTimeLimit && !hadCrashDuringRide;
                 OnPassengerDroppedOff(fastAndClean);
             }
         }
@@ -488,7 +499,7 @@ namespace TaxiRush2D
             zoneRenderer.enabled = visible;
             if (!visible) return;
 
-            zoneRenderer.color = HasPassenger ? dropOffZoneColor : pickupZoneColor;
+            zoneRenderer.color = IsVipPassenger ? vipZoneColor : (HasPassenger ? dropOffZoneColor : pickupZoneColor);
         }
 
         private void AnimateZoneIndicator()
@@ -569,23 +580,24 @@ namespace TaxiRush2D
             if (needDropOffs && foundDropOffs.Count > 0) dropOffPoints = foundDropOffs.ToArray();
         }
 
-        private void SpawnDeliveryPopup(Vector3 position, int baseAmount, int tipAmount, int comboMultiplier)
+        private void SpawnDeliveryPopup(Vector3 position, int baseAmount, int tipAmount, int comboMultiplier, bool isVip)
         {
             GameObject popup = new GameObject("DeliveryFarePopup");
             popup.transform.position = new Vector3(position.x, position.y + 0.8f, 0f);
 
             TextMesh textMesh = popup.AddComponent<TextMesh>();
+            string vipPrefix = isVip ? "VIP " : "";
             if (tipAmount > 0 && comboMultiplier > 1)
             {
-                textMesh.text = $"+${baseAmount} +${tipAmount} TIP! x{comboMultiplier}";
+                textMesh.text = $"{vipPrefix}+${baseAmount} +${tipAmount} TIP! x{comboMultiplier}";
             }
             else if (tipAmount > 0)
             {
-                textMesh.text = $"+${baseAmount} +${tipAmount} TIP!";
+                textMesh.text = $"{vipPrefix}+${baseAmount} +${tipAmount} TIP!";
             }
             else
             {
-                textMesh.text = $"+${baseAmount}";
+                textMesh.text = $"{vipPrefix}+${baseAmount}";
             }
             textMesh.anchor = TextAnchor.MiddleCenter;
             textMesh.alignment = TextAlignment.Center;

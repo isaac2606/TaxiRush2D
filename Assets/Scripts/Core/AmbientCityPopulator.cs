@@ -13,8 +13,11 @@ namespace TaxiRush2D
     {
         private PassengerManager passengerManager;
         private GameObject waitingPassengerVisual;
+        private TextMeshPro waitingCalloutText;
         private GameObject targetBayVisual;
         private SpriteRenderer targetBayRenderer;
+        private Transform cachedPlayerTransform;
+        private PatrolCarAI[] cachedPatrols = System.Array.Empty<PatrolCarAI>();
         private Texture2D personTexture;
         private Sprite personSprite;
         private Texture2D headlightTexture;
@@ -27,10 +30,13 @@ namespace TaxiRush2D
         private struct PedestrianAgent
         {
             public Transform Transform;
+            public SpriteRenderer Renderer;
             public Vector3 StartPos;
             public Vector3 EndPos;
             public float Speed;
             public float Phase;
+            public bool IsCrossing;
+            public float RespawnAt;
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -46,6 +52,9 @@ namespace TaxiRush2D
         private void Start()
         {
             passengerManager = UnityCompat.FindFirst<PassengerManager>();
+            GameObject playerObj = GameObject.FindGameObjectWithTag("Player");
+            if (playerObj != null) cachedPlayerTransform = playerObj.transform;
+            cachedPatrols = UnityCompat.FindAll<PatrolCarAI>();
             personSprite = BuildTopDownPersonSprite();
             headlightSprite = BuildHeadlightSprite();
             baySprite = BuildTargetBaySprite();
@@ -176,42 +185,70 @@ namespace TaxiRush2D
                 new Color(0.95f, 0.52f, 0.24f, 1f)
             };
 
+            string sceneName = SceneManager.GetActiveScene().name;
+            bool allowCrossing = sceneName.Contains("Level2") || sceneName.Contains("Level3") || sceneName.Contains("Downtown") || sceneName.Contains("Night");
             int count = Mathf.Min(16, Mathf.Max(10, anchors.Count * 2));
             for (int i = 0; i < count; i++)
             {
                 Vector3 basePos = anchors[i % anchors.Count];
-                Vector3 sideOffset = (i % 2 == 0) ? new Vector3(1.9f, 1.6f, 0f) : new Vector3(-1.9f, -1.6f, 0f);
-                Vector3 walkAxis = (i % 3 == 0) ? new Vector3(4.5f, 0f, 0f) : new Vector3(0f, 4.5f, 0f);
+                bool isCrossing = allowCrossing && (i % 3 == 0);
+                Vector3 sideOffset = isCrossing
+                    ? Vector3.zero
+                    : ((i % 2 == 0) ? new Vector3(1.9f, 1.6f, 0f) : new Vector3(-1.9f, -1.6f, 0f));
+                Vector3 walkAxis = isCrossing
+                    ? ((i % 2 == 0) ? new Vector3(6.2f, 0f, 0f) : new Vector3(0f, 6.2f, 0f))
+                    : ((i % 3 == 0) ? new Vector3(4.5f, 0f, 0f) : new Vector3(0f, 4.5f, 0f));
 
-                GameObject pedObj = new GameObject($"Pedestrian_{i + 1}");
+                GameObject pedObj = new GameObject(isCrossing ? $"CrossingPedestrian_{i + 1}" : $"Pedestrian_{i + 1}");
                 pedObj.transform.SetParent(container.transform);
                 SpriteRenderer sr = pedObj.AddComponent<SpriteRenderer>();
                 sr.sprite = personSprite;
-                sr.color = jacketColors[i % jacketColors.Length];
-                sr.sortingOrder = 5;
+                sr.color = isCrossing ? new Color(1f, 0.92f, 0.35f, 1f) : jacketColors[i % jacketColors.Length];
+                sr.sortingOrder = isCrossing ? 6 : 5;
 
                 Vector3 startPos = basePos + sideOffset - walkAxis * 0.5f;
                 Vector3 endPos = basePos + sideOffset + walkAxis * 0.5f;
                 pedObj.transform.position = startPos;
-                pedObj.transform.localScale = new Vector3(0.82f, 0.82f, 1f);
+                pedObj.transform.localScale = new Vector3(0.86f, 0.86f, 1f);
 
                 pedestrians.Add(new PedestrianAgent
                 {
                     Transform = pedObj.transform,
+                    Renderer = sr,
                     StartPos = startPos,
                     EndPos = endPos,
-                    Speed = 0.25f + (i % 4) * 0.06f,
-                    Phase = i * 0.7f
+                    Speed = isCrossing ? (0.34f + (i % 3) * 0.05f) : (0.25f + (i % 4) * 0.06f),
+                    Phase = i * 0.7f,
+                    IsCrossing = isCrossing,
+                    RespawnAt = 0f
                 });
             }
         }
 
         private void UpdatePedestrians()
         {
+            bool checkPlayer = cachedPlayerTransform != null && (GameManager.Instance == null || GameManager.Instance.IsGameActive);
+            Vector2 playerPos = checkPlayer ? (Vector2)cachedPlayerTransform.position : Vector2.zero;
+            const float hitSqrDist = 1.05f * 1.05f;
+
             for (int i = 0; i < pedestrians.Count; i++)
             {
                 PedestrianAgent ped = pedestrians[i];
                 if (ped.Transform == null) continue;
+
+                if (ped.RespawnAt > 0f)
+                {
+                    if (Time.time >= ped.RespawnAt)
+                    {
+                        ped.RespawnAt = 0f;
+                        if (ped.Renderer != null) ped.Renderer.enabled = true;
+                        pedestrians[i] = ped;
+                    }
+                    else
+                    {
+                        continue;
+                    }
+                }
 
                 float t = Mathf.PingPong(Time.time * ped.Speed + ped.Phase, 1f);
                 Vector3 pos = Vector3.Lerp(ped.StartPos, ped.EndPos, t);
@@ -224,7 +261,64 @@ namespace TaxiRush2D
                     float angle = Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg - 90f;
                     ped.Transform.rotation = Quaternion.Euler(0f, 0f, angle);
                 }
+
+                if (ped.IsCrossing && checkPlayer && ((Vector2)pos - playerPos).sqrMagnitude <= hitSqrDist)
+                {
+                    ped.RespawnAt = Time.time + 3.0f;
+                    if (ped.Renderer != null) ped.Renderer.enabled = false;
+                    pedestrians[i] = ped;
+                    HandlePedestrianHit(pos);
+                }
             }
+        }
+
+        private void HandlePedestrianHit(Vector3 pos)
+        {
+            GameManager.Instance?.DeductFare(25);
+            GameManager.Instance?.ResetCombo();
+            passengerManager?.NotifyCrash();
+            CameraFollow.Instance?.TriggerShake(0.28f, 0.35f);
+            AudioManager.Instance?.PlayCrash();
+
+            const float alertSqrDist = 18f * 18f;
+            for (int i = 0; i < cachedPatrols.Length; i++)
+            {
+                if (cachedPatrols[i] != null && ((Vector2)cachedPatrols[i].transform.position - (Vector2)pos).sqrMagnitude <= alertSqrDist)
+                {
+                    cachedPatrols[i].AlertPatrol();
+                }
+            }
+
+            GameObject popup = new GameObject("PedestrianHitPopup");
+            popup.transform.position = pos + Vector3.up * 0.9f;
+            TextMesh tm = popup.AddComponent<TextMesh>();
+            tm.text = "-$25 PEDESTRIAN!";
+            tm.anchor = TextAnchor.MiddleCenter;
+            tm.alignment = TextAlignment.Center;
+            tm.fontSize = 46;
+            tm.characterSize = 0.08f;
+            tm.color = new Color(1f, 0.20f, 0.20f, 1f);
+            MeshRenderer mr = popup.GetComponent<MeshRenderer>();
+            if (mr != null) mr.sortingOrder = 26;
+            StartCoroutine(AnimatePenaltyPopup(popup, tm, tm.color));
+        }
+
+        private static System.Collections.IEnumerator AnimatePenaltyPopup(GameObject popup, TextMesh tm, Color initialColor)
+        {
+            const float life = 0.9f;
+            float elapsed = 0f;
+            while (elapsed < life && popup != null)
+            {
+                float dt = Time.unscaledDeltaTime;
+                elapsed += dt;
+                popup.transform.position += Vector3.up * (dt * 1.15f);
+                if (tm != null)
+                {
+                    tm.color = new Color(initialColor.r, initialColor.g, initialColor.b, 1f - Mathf.Clamp01(elapsed / life));
+                }
+                yield return null;
+            }
+            if (popup != null) Destroy(popup);
         }
 
         private void CreateWaitingPassengerVisual()
@@ -246,6 +340,7 @@ namespace TaxiRush2D
             tmp.alignment = TextAlignmentOptions.Center;
             tmp.color = new Color(1f, 0.94f, 0.25f, 1f);
             tmp.sortingOrder = 12;
+            waitingCalloutText = tmp;
 
             waitingPassengerVisual.SetActive(false);
         }
@@ -264,6 +359,12 @@ namespace TaxiRush2D
             if (!waitingPassengerVisual.activeSelf) waitingPassengerVisual.SetActive(true);
             if (waitingPassengerVisual.activeSelf)
             {
+                bool isVip = passengerManager.IsVipPassenger;
+                if (waitingCalloutText != null)
+                {
+                    waitingCalloutText.text = isVip ? "VIP TAXI!" : "TAXI!";
+                    waitingCalloutText.color = isVip ? new Color(1f, 0.84f, 0.16f, 1f) : new Color(1f, 0.94f, 0.25f, 1f);
+                }
                 float bob = Mathf.Sin(Time.time * 6f) * 0.14f;
                 waitingPassengerVisual.transform.position = passengerManager.ActiveTarget.position + new Vector3(0.55f, 0.55f + bob, 0f);
                 waitingPassengerVisual.transform.rotation = Quaternion.Euler(0f, 0f, Mathf.Sin(Time.time * 5f) * 10f);
@@ -298,9 +399,11 @@ namespace TaxiRush2D
 
             if (targetBayRenderer != null)
             {
-                targetBayRenderer.color = passengerManager.HasPassenger
-                    ? new Color(0.12f, 0.90f, 1f, 0.78f)
-                    : new Color(0.18f, 0.96f, 0.45f, 0.75f);
+                targetBayRenderer.color = passengerManager.IsVipPassenger
+                    ? new Color(1f, 0.84f, 0.16f, 0.86f)
+                    : (passengerManager.HasPassenger
+                        ? new Color(0.12f, 0.90f, 1f, 0.78f)
+                        : new Color(0.18f, 0.96f, 0.45f, 0.75f));
             }
         }
 

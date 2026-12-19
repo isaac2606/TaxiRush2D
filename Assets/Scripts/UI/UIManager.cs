@@ -357,8 +357,13 @@ namespace TaxiRush2D
             if (passengerManager.HasPassenger)
             {
                 int sec = Mathf.CeilToInt(passengerManager.DeliveryTimeRemaining);
-                objectiveStatusText.text = $"DROP OFF AT CYAN BAY ({sec}s)";
-                objectiveStatusText.color = new Color(0.22f, 0.92f, 1f, 1f);
+                bool isVip = passengerManager.IsVipPassenger;
+                objectiveStatusText.text = isVip
+                    ? $"VIP DROP OFF AT GOLD BAY ({sec}s)"
+                    : $"DROP OFF AT CYAN BAY ({sec}s)";
+                objectiveStatusText.color = isVip
+                    ? new Color(1f, 0.86f, 0.20f, 1f)
+                    : new Color(0.22f, 0.92f, 1f, 1f);
 
                 if (patienceBarRoot != null && patienceBarFill != null)
                 {
@@ -386,8 +391,13 @@ namespace TaxiRush2D
                 }
                 else
                 {
-                    objectiveStatusText.text = "PICK UP PASSENGER (STOP IN GREEN ZONE)";
-                    objectiveStatusText.color = new Color(0.28f, 0.98f, 0.48f, 1f);
+                    bool isVip = passengerManager.IsVipPassenger;
+                    objectiveStatusText.text = isVip
+                        ? "VIP PASSENGER! (STOP IN GOLD ZONE)"
+                        : "PICK UP PASSENGER (STOP IN GREEN ZONE)";
+                    objectiveStatusText.color = isVip
+                        ? new Color(1f, 0.86f, 0.20f, 1f)
+                        : new Color(0.28f, 0.98f, 0.48f, 1f);
                     if (patienceBarRoot != null) patienceBarRoot.SetActive(false);
                 }
             }
@@ -437,9 +447,11 @@ namespace TaxiRush2D
 
             if (offscreenIndicatorImage != null)
             {
-                offscreenIndicatorImage.color = passengerManager.HasPassenger
-                    ? new Color(0.22f, 0.90f, 1f, 0.95f)
-                    : new Color(0.28f, 0.96f, 0.48f, 0.95f);
+                offscreenIndicatorImage.color = passengerManager.IsVipPassenger
+                    ? new Color(1f, 0.84f, 0.16f, 0.96f)
+                    : (passengerManager.HasPassenger
+                        ? new Color(0.22f, 0.90f, 1f, 0.95f)
+                        : new Color(0.28f, 0.96f, 0.48f, 0.95f));
             }
         }
 
