@@ -123,18 +123,18 @@ namespace TaxiRush2D
             go.transform.SetParent(transform, false);
             go.transform.localPosition = localPos;
             TrailRenderer tr = go.AddComponent<TrailRenderer>();
-            tr.time = 1.6f;
-            tr.startWidth = 0.14f;
-            tr.endWidth = 0.10f;
+            tr.time = 2.0f;
+            tr.startWidth = 0.18f;
+            tr.endWidth = 0.12f;
             tr.emitting = false;
             // Phase 0 verified: above Road_Markings (-4) & Road_Tilemap (-8), below Buildings (0) & Vehicles (6)
-            tr.sortingOrder = -3;
+            tr.sortingOrder = -2;
             Material mat = new Material(Shader.Find("Sprites/Default"));
             tr.material = mat;
             Gradient g = new Gradient();
             g.SetKeys(
-                new[] { new GradientColorKey(new Color(0.08f, 0.08f, 0.10f), 0f), new GradientColorKey(new Color(0.08f, 0.08f, 0.10f), 1f) },
-                new[] { new GradientAlphaKey(0.55f, 0f), new GradientAlphaKey(0f, 1f) }
+                new[] { new GradientColorKey(new Color(0.06f, 0.06f, 0.08f), 0f), new GradientColorKey(new Color(0.08f, 0.08f, 0.10f), 1f) },
+                new[] { new GradientAlphaKey(0.68f, 0f), new GradientAlphaKey(0f, 1f) }
             );
             tr.colorGradient = g;
             return tr;
@@ -483,10 +483,12 @@ namespace TaxiRush2D
                 var main = driftSmokeParticles.main;
                 if (isSkidding)
                 {
-                    em.rateOverTime = cleanDriftTimer >= 0.4f ? 34f : 20f;
-                    main.startColor = cleanDriftTimer >= 0.4f
-                        ? new Color(1f, 0.86f, 0.24f, 0.95f) // Telegraph imminent 0.6s clean drift reward!
-                        : new Color(0.86f, 0.88f, 0.92f, 0.55f);
+                    bool rewardSoon = cleanDriftTimer >= 0.4f;
+                    em.rateOverTime = rewardSoon ? 38f : 28f;
+                    main.startSize = rewardSoon ? 0.30f : 0.38f;
+                    main.startColor = rewardSoon
+                        ? new Color(1f, 0.88f, 0.24f, 0.96f) // Telegraph imminent 0.6s clean drift reward!
+                        : new Color(0.96f, 0.97f, 1f, 0.84f); // Crisp white cartoon drift dust puff
                 }
                 else
                 {

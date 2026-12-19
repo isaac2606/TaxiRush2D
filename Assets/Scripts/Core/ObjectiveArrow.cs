@@ -1,3 +1,4 @@
+using TMPro;
 using UnityEngine;
 
 namespace TaxiRush2D
@@ -29,6 +30,8 @@ namespace TaxiRush2D
         private Texture2D dropOffTexture;
         private Sprite pickupArrowSprite;
         private Sprite dropOffArrowSprite;
+        private TextMeshPro countdownLabel;
+        private int lastShownSecond = -1;
 
         private void Awake()
         {
@@ -39,6 +42,28 @@ namespace TaxiRush2D
             arrowRenderer.sprite = pickupArrowSprite;
             arrowRenderer.sortingOrder = 10;
             transform.localScale = Vector3.one * baseScale;
+            EnsureCountdownLabel();
+        }
+
+        private void EnsureCountdownLabel()
+        {
+            if (countdownLabel != null) return;
+            GameObject lblObj = new GameObject("ArrowCountdownLabel");
+            lblObj.transform.SetParent(transform, false);
+            lblObj.transform.localPosition = new Vector3(0f, -0.58f, 0f);
+            lblObj.transform.rotation = Quaternion.identity;
+
+            countdownLabel = lblObj.AddComponent<TextMeshPro>();
+            countdownLabel.alignment = TextAlignmentOptions.Center;
+            countdownLabel.fontSize = 4.6f;
+            countdownLabel.fontStyle = FontStyles.Bold;
+            countdownLabel.color = Color.white;
+            countdownLabel.outlineWidth = 0.28f;
+            countdownLabel.outlineColor = new Color32(10, 14, 22, 240);
+            countdownLabel.enableWordWrapping = false;
+            countdownLabel.sortingOrder = 30;
+            countdownLabel.text = "";
+            lblObj.SetActive(false);
         }
 
         private void Start()
@@ -71,7 +96,12 @@ namespace TaxiRush2D
                 arrowRenderer.enabled = shouldDisplay;
             }
 
-            if (!shouldDisplay) return;
+            if (!shouldDisplay)
+            {
+                if (countdownLabel != null && countdownLabel.gameObject.activeSelf)
+                    countdownLabel.gameObject.SetActive(false);
+                return;
+            }
 
             Vector2 playerPos = playerTransform.position;
             Vector2 targetPos = passengerManager.ActiveTarget.position;
@@ -101,6 +131,37 @@ namespace TaxiRush2D
 
             float pulse = 1f + 0.07f * Mathf.Sin(Time.time * 6f);
             transform.localScale = Vector3.one * (baseScale * pulse);
+
+            if (countdownLabel != null)
+            {
+                if (hasPassenger)
+                {
+                    if (!countdownLabel.gameObject.activeSelf) countdownLabel.gameObject.SetActive(true);
+                    int sec = Mathf.Max(0, Mathf.CeilToInt(passengerManager.DeliveryTimeRemaining));
+                    if (sec != lastShownSecond)
+                    {
+                        lastShownSecond = sec;
+                        countdownLabel.text = $"{sec}";
+                    }
+                    // Keep upright world-space position tucked just below the orbiting arrow
+                    countdownLabel.transform.position = transform.position + new Vector3(0f, -0.58f, 0f);
+                    countdownLabel.transform.rotation = Quaternion.identity;
+                    if (sec <= 6)
+                    {
+                        float flash = 0.5f + 0.5f * Mathf.Sin(Time.time * 16f);
+                        countdownLabel.color = Color.Lerp(new Color(1f, 0.20f, 0.20f, 1f), new Color(1f, 0.92f, 0.25f, 1f), flash);
+                    }
+                    else
+                    {
+                        countdownLabel.color = passengerManager.GetActiveZoneColor();
+                    }
+                }
+                else
+                {
+                    lastShownSecond = -1;
+                    if (countdownLabel.gameObject.activeSelf) countdownLabel.gameObject.SetActive(false);
+                }
+            }
         }
 
         private void ResolveReferencesIfNeeded()

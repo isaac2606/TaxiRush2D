@@ -45,6 +45,8 @@ namespace TaxiRush2D
 
         private TMP_Text speedText;
         private Image quotaBarFill;
+        private TMP_Text rideMeterText;
+        private Image taxiMeterFrame;
         private GameObject hintBannerRoot;
         private TMP_Text hintBannerText;
         private float hintHideAtTime;
@@ -326,16 +328,53 @@ namespace TaxiRush2D
             if (quotaBarFill != null || fareText == null) return;
             Transform parent = fareText.transform.parent != null ? fareText.transform.parent : transform;
 
+            // 2-Row Arcade Taxi Meter frame tucked cleanly inside TopHUDBar (left of PauseButton)
+            GameObject frameObj = new GameObject("TaxiMeterFrame", typeof(RectTransform), typeof(Image));
+            frameObj.transform.SetParent(parent, false);
+            RectTransform frameRt = frameObj.GetComponent<RectTransform>();
+            frameRt.anchorMin = new Vector2(1f, 1f);
+            frameRt.anchorMax = new Vector2(1f, 1f);
+            frameRt.pivot = new Vector2(1f, 1f);
+            frameRt.anchoredPosition = new Vector2(-98f, -8f);
+            frameRt.sizeDelta = new Vector2(276f, 80f);
+            taxiMeterFrame = frameObj.GetComponent<Image>();
+            taxiMeterFrame.color = new Color(0.06f, 0.08f, 0.13f, 0.90f);
+            taxiMeterFrame.raycastTarget = false;
+
+            // Crisp yellow top accent bar
+            GameObject topAccent = new GameObject("YellowAccent", typeof(RectTransform), typeof(Image));
+            topAccent.transform.SetParent(frameObj.transform, false);
+            RectTransform yaRt = topAccent.GetComponent<RectTransform>();
+            yaRt.anchorMin = new Vector2(0f, 1f);
+            yaRt.anchorMax = new Vector2(1f, 1f);
+            yaRt.pivot = new Vector2(0.5f, 1f);
+            yaRt.anchoredPosition = Vector2.zero;
+            yaRt.sizeDelta = new Vector2(0f, 3f);
+            Image yaImg = topAccent.GetComponent<Image>();
+            yaImg.color = new Color(1f, 0.84f, 0.16f, 0.95f);
+            yaImg.raycastTarget = false;
+
+            // Re-seat Row 1 fareText cleanly inside the meter frame
+            RectTransform fTextRt = fareText.rectTransform;
+            fTextRt.SetParent(frameObj.transform, false);
+            fTextRt.anchorMin = new Vector2(0f, 0.50f);
+            fTextRt.anchorMax = new Vector2(1f, 0.96f);
+            fTextRt.pivot = new Vector2(0.5f, 0.5f);
+            fTextRt.offsetMin = new Vector2(10f, 0f);
+            fTextRt.offsetMax = new Vector2(-10f, -2f);
+            fareText.alignment = TextAlignmentOptions.Right;
+            fareText.fontSize = Mathf.Min(fareText.fontSize, 26f);
+
+            // Slim quota progress bar directly beneath Row 1
             GameObject bgObj = new GameObject("QuotaProgressBar", typeof(RectTransform), typeof(Image));
-            bgObj.transform.SetParent(parent, false);
+            bgObj.transform.SetParent(frameObj.transform, false);
             RectTransform bgRt = bgObj.GetComponent<RectTransform>();
-            bgRt.anchorMin = new Vector2(1f, 1f);
-            bgRt.anchorMax = new Vector2(1f, 1f);
-            bgRt.pivot = new Vector2(1f, 1f);
-            bgRt.anchoredPosition = new Vector2(-100f, -52f);
-            bgRt.sizeDelta = new Vector2(220f, 8f);
+            bgRt.anchorMin = new Vector2(0f, 0.36f);
+            bgRt.anchorMax = new Vector2(1f, 0.48f);
+            bgRt.offsetMin = new Vector2(10f, 0f);
+            bgRt.offsetMax = new Vector2(-10f, 0f);
             Image bgImg = bgObj.GetComponent<Image>();
-            bgImg.color = new Color(0.10f, 0.14f, 0.22f, 0.90f);
+            bgImg.color = new Color(0.14f, 0.18f, 0.28f, 0.95f);
             bgImg.raycastTarget = false;
 
             GameObject fillObj = new GameObject("Fill", typeof(RectTransform), typeof(Image));
@@ -348,6 +387,24 @@ namespace TaxiRush2D
             quotaBarFill = fillObj.GetComponent<Image>();
             quotaBarFill.color = new Color(0.24f, 0.88f, 0.52f, 1f);
             quotaBarFill.raycastTarget = false;
+
+            // Row 2: Live Ride Meter ("VACANT" / "FARE $X + STUNTS $Y" / "QUOTA MET — [ENTER] CASH OUT")
+            rideMeterText = CreateHudText(frameObj.transform, "RideMeterText", "VACANT", 13, FontStyles.Bold,
+                new Color(0.28f, 0.96f, 0.52f, 1f), TextAlignmentOptions.Right,
+                new Vector2(0f, 0.04f), new Vector2(1f, 0.36f), new Vector2(10f, 0f), new Vector2(-10f, 0f));
+
+            // Keep comboText from overlapping the 2-row meter
+            if (comboText != null)
+            {
+                RectTransform cRt = comboText.rectTransform;
+                cRt.anchorMin = new Vector2(1f, 1f);
+                cRt.anchorMax = new Vector2(1f, 1f);
+                cRt.pivot = new Vector2(1f, 1f);
+                cRt.anchoredPosition = new Vector2(-384f, -18f);
+                cRt.sizeDelta = new Vector2(200f, 28f);
+                comboText.alignment = TextAlignmentOptions.Right;
+                comboText.fontSize = 16;
+            }
         }
 
         private void EnsureArcadeCommsPassengerCard()
@@ -474,7 +531,7 @@ namespace TaxiRush2D
             badgeRect.anchorMin = new Vector2(1f, 1f);
             badgeRect.anchorMax = new Vector2(1f, 1f);
             badgeRect.pivot = new Vector2(1f, 1f);
-            badgeRect.anchoredPosition = new Vector2(-24f, -108f);
+            badgeRect.anchoredPosition = new Vector2(-24f, -118f);
             badgeRect.sizeDelta = new Vector2(180f, 38f);
             pursuitBadgeBg = pursuitBadgeRoot.GetComponent<Image>();
             pursuitBadgeBg.color = new Color(0.75f, 0.12f, 0.14f, 0.92f);
@@ -876,6 +933,9 @@ namespace TaxiRush2D
             bool onboard = passengerManager.HasPassenger;
             int sec = Mathf.CeilToInt(passengerManager.DeliveryTimeRemaining);
             float bp = passengerManager.BoardingProgress;
+            string destName = !string.IsNullOrEmpty(passengerManager.ActiveDestinationName)
+                ? passengerManager.ActiveDestinationName.ToUpperInvariant()
+                : "DROP BAY";
 
             switch (trait)
             {
@@ -883,28 +943,30 @@ namespace TaxiRush2D
                     passengerCardTitle.text = onboard ? $"GRANDMA  •  {sec}s" : "WAITING: GRANDMA";
                     int safeKmh = Mathf.RoundToInt(passengerManager.GrandmaSafeSpeedLimit * 12f);
                     if (panicking) passengerCardSub.text = "TOO FAST! MY HEART!";
-                    else if (onboard) passengerCardSub.text = passengerManager.IsGrandmaSmoothIntact ? $"Under {safeKmh} KM/H -> +$45 Calm Bonus" : "Smooth bonus lost — drop off safely";
+                    else if (onboard) passengerCardSub.text = passengerManager.IsGrandmaSmoothIntact ? $"TO {destName}  •  <{safeKmh} KM/H (+$45)" : $"TO {destName}  •  Drop off safely";
                     else passengerCardSub.text = bp > 0.01f ? $"Boarding... {Mathf.RoundToInt(bp * 100f)}%" : $"Gentle ride (<{safeKmh} KM/H) -> +$45";
                     break;
                 case PassengerTrait.ThrillVip:
                     passengerCardTitle.text = onboard ? $"RUSH VIP  •  {sec}s" : "WAITING: RUSH VIP";
                     passengerCardSub.text = onboard
-                        ? $"2x Stunts! (${passengerManager.FareStuntCashEarned}/${passengerManager.MaxStuntCashPerFare}) • Keep moving!"
+                        ? $"TO {destName}  •  2x Stunts (${passengerManager.FareStuntCashEarned}/${passengerManager.MaxStuntCashPerFare})"
                         : (bp > 0.01f ? $"Boarding... {Mathf.RoundToInt(bp * 100f)}%" : "$120 base + 2x stunt tips (short timer)");
                     break;
                 case PassengerTrait.GetawaySuspect:
                     passengerCardTitle.text = onboard ? $"GETAWAY  •  {sec}s" : "WAITING: GETAWAY";
                     passengerCardSub.text = onboard
-                        ? (passengerManager.IsGetawayProtected ? "HEAD START! Lose the cops!" : "Evade police! 1s catch = -$60 Busted")
+                        ? (passengerManager.IsGetawayProtected ? $"TO {destName}  •  HEAD START!" : $"TO {destName}  •  Evade police!")
                         : (bp > 0.01f ? $"Boarding... {Mathf.RoundToInt(bp * 100f)}%" : "$180 payout — triggers police chase!");
                     break;
                 default:
                     passengerCardTitle.text = onboard ? $"COMMUTER  •  {sec}s" : "WAITING: COMMUTER";
                     passengerCardSub.text = onboard
-                        ? $"Drop at Cyan Bay  •  Stunts ${passengerManager.FareStuntCashEarned}/${passengerManager.MaxStuntCashPerFare}"
+                        ? $"TO {destName}  •  Stunts ${passengerManager.FareStuntCashEarned}/${passengerManager.MaxStuntCashPerFare}"
                         : (bp > 0.01f ? $"Boarding... {Mathf.RoundToInt(bp * 100f)}%" : "Stop in green zone to board ($75)");
                     break;
             }
+
+            UpdateRideMeterRow(onboard);
 
             if (cardProgressFill != null)
             {
@@ -921,6 +983,29 @@ namespace TaxiRush2D
                     cardProgressFill.rectTransform.anchorMax = new Vector2(Mathf.Clamp01(bp), 1f);
                     cardProgressFill.color = new Color(0.28f, 0.98f, 0.48f, 1f);
                 }
+            }
+        }
+
+        private void UpdateRideMeterRow(bool onboard)
+        {
+            if (rideMeterText == null) return;
+            bool quotaMet = GameManager.Instance != null && GameManager.Instance.QuotaReached;
+            if (quotaMet)
+            {
+                rideMeterText.text = "QUOTA MET — [ENTER] CASH OUT";
+                rideMeterText.color = new Color(1f, 0.86f, 0.22f, 1f);
+            }
+            else if (onboard && passengerManager != null)
+            {
+                int baseAmt = passengerManager.ActiveBaseFare;
+                int stuntAmt = passengerManager.FareStuntCashEarned;
+                rideMeterText.text = stuntAmt > 0 ? $"FARE ${baseAmt} + STUNTS ${stuntAmt}" : $"FARE ${baseAmt}";
+                rideMeterText.color = new Color(0.32f, 0.92f, 1f, 1f);
+            }
+            else
+            {
+                rideMeterText.text = "VACANT";
+                rideMeterText.color = new Color(0.28f, 0.96f, 0.52f, 1f);
             }
         }
 

@@ -43,6 +43,72 @@ namespace TaxiRush2D
                 SpawnRoadStreetlampPools(isNight);
             }
             AttachDropShadows();
+            SetupGasStationPitStop();
+        }
+
+        private void SetupGasStationPitStop()
+        {
+            GameObject gas = GameObject.Find("NE_GasStation");
+            if (gas == null) return;
+
+            // Place the drive-through pit stop pad south of NE_GasStation on the accessible road edge,
+            // outside the building's solid collider bounds.
+            Vector3 padPos = gas.transform.position + new Vector3(0f, -3.6f, 0f);
+            Collider2D gasCol = gas.GetComponent<Collider2D>();
+            if (gasCol != null)
+            {
+                padPos = new Vector3(gasCol.bounds.center.x, gasCol.bounds.min.y - 1.8f, 0f);
+            }
+
+            GameObject padObj = new GameObject("GasStationPitStop");
+            padObj.transform.position = padPos;
+
+            BoxCollider2D trig = padObj.AddComponent<BoxCollider2D>();
+            trig.isTrigger = true;
+            trig.size = new Vector2(4.2f, 2.6f);
+
+            SpriteRenderer sr = padObj.AddComponent<SpriteRenderer>();
+            sr.sprite = BuildPitStopPadSprite();
+            sr.color = new Color(0.18f, 0.96f, 0.48f, 0.88f);
+            sr.sortingOrder = 5;
+
+            GameObject lblObj = new GameObject("PitStopLabel");
+            lblObj.transform.SetParent(padObj.transform, false);
+            lblObj.transform.localPosition = Vector3.zero;
+            TMPro.TextMeshPro tmp = lblObj.AddComponent<TMPro.TextMeshPro>();
+            tmp.text = "PIT STOP\n-$25";
+            tmp.fontSize = 3.2f;
+            tmp.fontStyle = TMPro.FontStyles.Bold;
+            tmp.alignment = TMPro.TextAlignmentOptions.Center;
+            tmp.color = new Color(0.90f, 1f, 0.94f, 0.95f);
+            tmp.outlineWidth = 0.22f;
+            tmp.outlineColor = new Color32(10, 14, 22, 230);
+            tmp.enableWordWrapping = false;
+            tmp.sortingOrder = 5;
+
+            padObj.AddComponent<GasStationPitStopTrigger>().Init(sr, tmp);
+        }
+
+        private Sprite BuildPitStopPadSprite()
+        {
+            const int w = 96;
+            const int h = 64;
+            Texture2D tex = new Texture2D(w, h, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear };
+            for (int y = 0; y < h; y++)
+            {
+                for (int x = 0; x < w; x++)
+                {
+                    bool border = x < 4 || x >= w - 4 || y < 4 || y >= h - 4;
+                    bool corner = ((x < 16 || x >= w - 16) && (y < 6 || y >= h - 6)) ||
+                                  ((y < 16 || y >= h - 16) && (x < 6 || x >= w - 6));
+                    Color c = border || corner
+                        ? Color.white
+                        : new Color(1f, 1f, 1f, 0.18f);
+                    tex.SetPixel(x, y, c);
+                }
+            }
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f), 24f);
         }
 
         private void LateUpdate()
@@ -241,6 +307,68 @@ namespace TaxiRush2D
             if (whiteTex != null) Destroy(whiteTex);
             if (lampGlowSprite != null) Destroy(lampGlowSprite);
             if (lampGlowTex != null) Destroy(lampGlowTex);
+        }
+    }
+
+    public class GasStationPitStopTrigger : MonoBehaviour
+    {
+        private const float CooldownSeconds = 25f;
+        private const float HealAmount = 40f;
+        private const int Cost = 25;
+
+        private SpriteRenderer padRenderer;
+        private TMPro.TextMeshPro labelText;
+        private float readyAtTime;
+
+        public void Init(SpriteRenderer sr, TMPro.TextMeshPro tmp)
+        {
+            padRenderer = sr;
+            labelText = tmp;
+        }
+
+        private void Update()
+        {
+            if (padRenderer == null) return;
+            bool ready = Time.time >= readyAtTime;
+            padRenderer.color = ready
+                ? new Color(0.18f, 0.96f, 0.48f, 0.72f + 0.18f * Mathf.Sin(Time.time * 4f))
+                : new Color(0.45f, 0.52f, 0.56f, 0.36f);
+            if (labelText != null)
+            {
+                if (ready)
+                {
+                    labelText.text = "PIT STOP\n-$25";
+                    labelText.color = new Color(0.90f, 1f, 0.94f, 0.95f);
+                }
+                else
+                {
+                    int remain = Mathf.CeilToInt(readyAtTime - Time.time);
+                    labelText.text = $"RECHARGING\n{remain}s";
+                    labelText.color = new Color(0.80f, 0.84f, 0.88f, 0.65f);
+                }
+            }
+        }
+
+        private void OnTriggerEnter2D(Collider2D other)
+        {
+            if (Time.time < readyAtTime) return;
+            Transform player = other.transform;
+            while (player != null && !player.CompareTag("Player")) player = player.parent;
+            if (player == null) return;
+
+            CarHealth health = player.GetComponentInParent<CarHealth>();
+            TaxiController taxi = player.GetComponentInParent<TaxiController>();
+            if (health != null) health.Heal(HealAmount);
+            if (taxi != null) taxi.AddNitro(100f);
+
+            if (GameManager.Instance != null && GameManager.Instance.CurrentFare >= Cost)
+            {
+                GameManager.Instance.DeductFare(Cost);
+            }
+
+            AudioManager.Instance?.PlayPickup();
+            WorldPopup.Show(transform.position + Vector3.up * 1.4f, "PIT STOP! +40 HP & NITRO", new Color(0.24f, 1f, 0.54f, 1f), 1.05f);
+            readyAtTime = Time.time + CooldownSeconds;
         }
     }
 }

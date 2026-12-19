@@ -1,6 +1,8 @@
 using System.Collections;
 using System.Collections.Generic;
+using TMPro;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace TaxiRush2D
 {
@@ -51,6 +53,14 @@ namespace TaxiRush2D
         [SerializeField] private Color getawayZoneColor = new Color(1f, 0.24f, 0.28f, 0.96f);
 
         public Transform ActiveTarget { get; private set; }
+        public string ActiveDestinationName { get; private set; } = "";
+        public int ActiveBaseFare => CurrentTrait switch
+        {
+            PassengerTrait.NervousGrandma => grandmaBaseFare,
+            PassengerTrait.ThrillVip => vipFareReward,
+            PassengerTrait.GetawaySuspect => getawayFareReward,
+            _ => baseFareReward
+        };
         public bool HasPassenger { get; private set; }
         public PassengerTrait CurrentTrait { get; private set; } = PassengerTrait.Regular;
         public bool IsVipPassenger => CurrentTrait == PassengerTrait.ThrillVip;
@@ -94,10 +104,16 @@ namespace TaxiRush2D
 
         private CircleCollider2D triggerZone;
         private SpriteRenderer zoneRenderer;
+        private SpriteRenderer rippleRingA;
+        private SpriteRenderer rippleRingB;
+        private TextMeshPro zoneGroundLabel;
         private LineRenderer boardingRingRenderer;
         private LineRenderer bustRingRenderer;
         private Texture2D generatedZoneTexture;
         private Sprite generatedZoneSprite;
+        private Texture2D generatedRippleTexture;
+        private Sprite generatedRippleSprite;
+        private string[] dropOffDestinationNames;
         private Texture2D sharedWalkerTexture;
         private Sprite sharedWalkerSprite;
         private Texture2D sharedCoinTexture;
@@ -129,6 +145,7 @@ namespace TaxiRush2D
         private void Start()
         {
             AutoDiscoverPointsIfNeeded();
+            BuildDropOffDestinationNames();
             GameObject playerObj = GameObject.FindGameObjectWithTag("Player");
             if (playerObj != null)
             {
@@ -148,6 +165,14 @@ namespace TaxiRush2D
             if (generatedZoneTexture != null)
             {
                 Destroy(generatedZoneTexture);
+            }
+            if (generatedRippleSprite != null)
+            {
+                Destroy(generatedRippleSprite);
+            }
+            if (generatedRippleTexture != null)
+            {
+                Destroy(generatedRippleTexture);
             }
             if (sharedWalkerSprite != null)
             {
@@ -380,10 +405,14 @@ namespace TaxiRush2D
             int index = PickNextIndex(dropOffPoints, lastDropOffIndex, pickupPosition);
             lastDropOffIndex = index;
             ActiveTarget = dropOffPoints[index];
+            ActiveDestinationName = (dropOffDestinationNames != null && index >= 0 && index < dropOffDestinationNames.Length)
+                ? dropOffDestinationNames[index]
+                : "City Bay";
 
             SyncZonePosition();
             UpdateZoneIndicatorVisual();
             SpawnBoardingWalker(pickupPosition, GetActiveZoneColor());
+            WorldPopup.Show(pickupPosition + Vector3.up * 1.65f, $"TO {ActiveDestinationName.ToUpperInvariant()}", GetActiveZoneColor(), 0.92f);
 
             if (CurrentTrait == PassengerTrait.GetawaySuspect)
             {
@@ -498,6 +527,7 @@ namespace TaxiRush2D
 
             Vector3 dropOffPosition = ActiveTarget != null ? ActiveTarget.position : transform.position;
             HasPassenger = false;
+            ActiveDestinationName = "";
             deliveryTimerExpired = false;
 
             int fareBefore = GameManager.Instance != null ? GameManager.Instance.CurrentFare : 0;
@@ -764,13 +794,49 @@ namespace TaxiRush2D
                 zoneRenderer = indicatorObj.AddComponent<SpriteRenderer>();
             }
 
-            generatedZoneSprite = CreateZoneRingSprite(64);
+            generatedZoneSprite = CreateZoneBracketSprite(96);
             zoneRenderer.sprite = generatedZoneSprite;
             // Phase 0 verified: above LevelAtmosphere tint (3), below Vehicles (6/7)
             zoneRenderer.sortingOrder = 5;
+
+            if (generatedRippleSprite == null)
+            {
+                generatedRippleSprite = CreateRippleRingSprite(64);
+            }
+            rippleRingA = EnsureZoneChildRing(indicatorObj.transform, "ZoneRipple_A", generatedRippleSprite, 5);
+            rippleRingB = EnsureZoneChildRing(indicatorObj.transform, "ZoneRipple_B", generatedRippleSprite, 5);
+
+            Transform existingLbl = indicatorObj.transform.Find("ZoneGroundLabel");
+            GameObject lblObj = existingLbl != null ? existingLbl.gameObject : new GameObject("ZoneGroundLabel");
+            if (existingLbl == null) lblObj.transform.SetParent(indicatorObj.transform, false);
+            lblObj.transform.localPosition = new Vector3(0f, -0.34f, 0f);
+            lblObj.transform.localScale = Vector3.one * 0.25f;
+            zoneGroundLabel = lblObj.GetComponent<TextMeshPro>();
+            if (zoneGroundLabel == null) zoneGroundLabel = lblObj.AddComponent<TextMeshPro>();
+            zoneGroundLabel.alignment = TextAlignmentOptions.Center;
+            zoneGroundLabel.fontSize = 6.2f;
+            zoneGroundLabel.fontStyle = FontStyles.Bold;
+            zoneGroundLabel.enableWordWrapping = false;
+            zoneGroundLabel.outlineWidth = 0.22f;
+            zoneGroundLabel.outlineColor = new Color32(10, 14, 22, 220);
+            zoneGroundLabel.sortingOrder = 5;
+
             EnsureBoardingRing();
             EnsureBustRing();
             UpdateZoneIndicatorVisual();
+        }
+
+        private static SpriteRenderer EnsureZoneChildRing(Transform parent, string name, Sprite sprite, int sortingOrder)
+        {
+            Transform existing = parent.Find(name);
+            GameObject go = existing != null ? existing.gameObject : new GameObject(name);
+            if (existing == null) go.transform.SetParent(parent, false);
+            go.transform.localPosition = Vector3.zero;
+            SpriteRenderer sr = go.GetComponent<SpriteRenderer>();
+            if (sr == null) sr = go.AddComponent<SpriteRenderer>();
+            sr.sprite = sprite;
+            sr.sortingOrder = sortingOrder;
+            return sr;
         }
 
         private void EnsureBustRing()
@@ -1056,46 +1122,88 @@ namespace TaxiRush2D
             bool visible = showZoneIndicator && ActiveTarget != null &&
                            (GameManager.Instance == null || GameManager.Instance.IsGameActive);
             zoneRenderer.enabled = visible;
+            if (rippleRingA != null) rippleRingA.enabled = visible;
+            if (rippleRingB != null) rippleRingB.enabled = visible;
+            if (zoneGroundLabel != null) zoneGroundLabel.gameObject.SetActive(visible);
             if (!visible) return;
 
-            zoneRenderer.color = GetActiveZoneColor();
+            Color c = GetActiveZoneColor();
+            zoneRenderer.color = c;
+            if (zoneGroundLabel != null)
+            {
+                zoneGroundLabel.text = HasPassenger ? "DROP OFF" : "PICKUP";
+                zoneGroundLabel.color = new Color(c.r, c.g, c.b, 0.94f);
+            }
         }
 
         private void AnimateZoneIndicator()
         {
             if (zoneRenderer == null || !zoneRenderer.enabled) return;
 
-            float baseDiameter = (triggerZone != null ? triggerZone.radius : zoneRadius) * 1.65f;
-            float pulse = 1f + 0.08f * Mathf.Sin(Time.time * 5.5f);
-            zoneRenderer.transform.localScale = Vector3.one * (baseDiameter * pulse);
+            float baseDiameter = (triggerZone != null ? triggerZone.radius : zoneRadius) * 1.72f;
+            // Tighten brackets slightly as BoardingProgress fills for tactile parking feedback
+            float tighten = HasPassenger ? 1f : Mathf.Lerp(1f, 0.80f, BoardingProgress);
+            float pulse = 1f + 0.045f * Mathf.Sin(Time.time * 5.5f);
+            zoneRenderer.transform.localScale = Vector3.one * (baseDiameter * tighten * pulse);
+
+            Color c = GetActiveZoneColor();
+            AnimateRipple(rippleRingA, c, Mathf.Repeat(Time.time * 0.72f, 1f));
+            AnimateRipple(rippleRingB, c, Mathf.Repeat(Time.time * 0.72f + 0.5f, 1f));
         }
 
-        private Sprite CreateZoneRingSprite(int size)
+        private static void AnimateRipple(SpriteRenderer sr, Color baseCol, float phase)
+        {
+            if (sr == null) return;
+            sr.transform.localScale = Vector3.one * Mathf.Lerp(0.55f, 1.32f, phase);
+            sr.color = new Color(baseCol.r, baseCol.g, baseCol.b, (1f - phase) * 0.52f);
+        }
+
+        private Sprite CreateZoneBracketSprite(int size)
         {
             generatedZoneTexture = new Texture2D(size, size, TextureFormat.RGBA32, false)
             {
                 filterMode = FilterMode.Bilinear
             };
 
-            float center = (size - 1) * 0.5f;
-            float maxR = center;
+            int pad = 5;
+            int thick = 6;
+            int arm = 24;
+            int dashGap = 10;
 
             for (int y = 0; y < size; y++)
             {
                 for (int x = 0; x < size; x++)
                 {
-                    float dx = x - center;
-                    float dy = y - center;
-                    float r = Mathf.Sqrt(dx * dx + dy * dy) / maxR;
-
+                    bool inOuter = x >= pad && x < size - pad && y >= pad && y < size - pad;
                     Color pixel = Color.clear;
-                    if (r >= 0.76f && r <= 0.96f)
+
+                    if (inOuter)
                     {
-                        pixel = Color.white;
-                    }
-                    else if (r < 0.76f)
-                    {
-                        pixel = new Color(1f, 1f, 1f, r <= 0.22f ? 0.85f : 0.18f);
+                        bool onLeft = x < pad + thick;
+                        bool onRight = x >= size - pad - thick;
+                        bool onBottom = y < pad + thick;
+                        bool onTop = y >= size - pad - thick;
+
+                        bool inCornerX = x < pad + arm || x >= size - pad - arm;
+                        bool inCornerY = y < pad + arm || y >= size - pad - arm;
+
+                        bool cornerBracket = ((onLeft || onRight) && inCornerY) || ((onBottom || onTop) && inCornerX);
+                        bool dashedEdge = ((onBottom || onTop) && ((x / dashGap) % 2 == 0)) ||
+                                          ((onLeft || onRight) && ((y / dashGap) % 2 == 0));
+
+                        if (cornerBracket)
+                        {
+                            pixel = Color.white;
+                        }
+                        else if (dashedEdge)
+                        {
+                            pixel = new Color(1f, 1f, 1f, 0.58f);
+                        }
+                        else if (x >= pad + thick + 3 && x < size - pad - thick - 3 && y >= pad + thick + 3 && y < size - pad - thick - 3)
+                        {
+                            // Subtle painted parking bay wash
+                            pixel = new Color(1f, 1f, 1f, 0.12f);
+                        }
                     }
 
                     generatedZoneTexture.SetPixel(x, y, pixel);
@@ -1104,6 +1212,108 @@ namespace TaxiRush2D
 
             generatedZoneTexture.Apply();
             return Sprite.Create(generatedZoneTexture, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), size);
+        }
+
+        private Sprite CreateRippleRingSprite(int size)
+        {
+            generatedRippleTexture = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            {
+                filterMode = FilterMode.Bilinear
+            };
+            float center = (size - 1) * 0.5f;
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float r = Mathf.Sqrt((x - center) * (x - center) + (y - center) * (y - center)) / center;
+                    Color px = (r >= 0.80f && r <= 0.96f) ? Color.white : Color.clear;
+                    generatedRippleTexture.SetPixel(x, y, px);
+                }
+            }
+            generatedRippleTexture.Apply();
+            return Sprite.Create(generatedRippleTexture, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), size);
+        }
+
+        private void BuildDropOffDestinationNames()
+        {
+            if (dropOffPoints == null || dropOffPoints.Length == 0)
+            {
+                dropOffDestinationNames = System.Array.Empty<string>();
+                return;
+            }
+
+            string[] knownLandmarks =
+            {
+                "CentralFountainPlaza", "SW_ParkPond", "SE_SchoolTrack", "NE_StripMall", "NE_GasStation",
+                "CentralSunsetPlaza", "MultiStoreyCarPark", "Night_HelipadHQ", "Night_ContainerYard"
+            };
+            string[] cleanLandmarkNames =
+            {
+                "Fountain Plaza", "Park Pond", "School Track", "Strip Mall", "Gas Station",
+                "Sunset Plaza", "Car Park", "Helipad HQ", "Container Yard"
+            };
+
+            List<KeyValuePair<Vector2, string>> landmarks = new List<KeyValuePair<Vector2, string>>();
+            for (int i = 0; i < knownLandmarks.Length; i++)
+            {
+                GameObject lm = GameObject.Find(knownLandmarks[i]);
+                if (lm != null)
+                {
+                    landmarks.Add(new KeyValuePair<Vector2, string>(lm.transform.position, cleanLandmarkNames[i]));
+                }
+            }
+
+            string sceneName = SceneManager.GetActiveScene().name;
+            string[] fallbacks;
+            if (sceneName.Contains("Level3") || sceneName.Contains("Night"))
+            {
+                fallbacks = new[] { "Neon Arcade", "Metro Tower", "Harbor Pier", "East Foundry", "Dockside Club", "North Overpass", "West Depot", "Starlight Alley" };
+            }
+            else if (sceneName.Contains("Level2") || sceneName.Contains("Downtown"))
+            {
+                fallbacks = new[] { "Civic Plaza", "Sunset Diner", "Grand Hotel", "Market Row", "Clock Tower", "Canal Bridge", "Midtown Bank", "West Gallery" };
+            }
+            else
+            {
+                fallbacks = new[] { "Oakview Ave", "Maple Court", "Sunny Bakery", "Willow Lane", "Corner Cafe", "Cedar Park", "Pine Ridge", "Elm Street" };
+            }
+
+            dropOffDestinationNames = new string[dropOffPoints.Length];
+            const float maxMatchDistSqr = 14f * 14f;
+            int fallbackCursor = 0;
+
+            for (int i = 0; i < dropOffPoints.Length; i++)
+            {
+                Transform pt = dropOffPoints[i];
+                if (pt == null)
+                {
+                    dropOffDestinationNames[i] = "City Bay";
+                    continue;
+                }
+
+                Vector2 pos = pt.position;
+                float bestSqr = maxMatchDistSqr;
+                string bestName = null;
+                for (int k = 0; k < landmarks.Count; k++)
+                {
+                    float sqr = (pos - landmarks[k].Key).sqrMagnitude;
+                    if (sqr <= bestSqr)
+                    {
+                        bestSqr = sqr;
+                        bestName = landmarks[k].Value;
+                    }
+                }
+
+                if (bestName != null)
+                {
+                    dropOffDestinationNames[i] = bestName;
+                }
+                else
+                {
+                    dropOffDestinationNames[i] = fallbacks[fallbackCursor % fallbacks.Length];
+                    fallbackCursor++;
+                }
+            }
         }
 
         private void AutoDiscoverPointsIfNeeded()

@@ -128,6 +128,11 @@ namespace TaxiRush2D
             {
                 return;
             }
+            // Safeguard: never apply crash damage for PickupHazard / knockable RoadblockCone props.
+            if (collision.collider != null && collision.collider.GetComponentInParent<PickupHazard>() != null)
+            {
+                return;
+            }
 
             float impactSpeed = collision.relativeVelocity.magnitude;
 

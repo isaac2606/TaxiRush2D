@@ -30,27 +30,30 @@ namespace TaxiRush2D
         private Collider2D cachedCollider;
         private SpriteRenderer[] cachedRenderers;
         private Vector3 originalScale;
+        private Vector3 originalPosition;
+        private Quaternion originalRotation;
 
         private void Awake()
         {
-            if (itemType == PickupHazardType.RoadblockHazard)
-            {
-                // Removed ugly orange square cone placeholder from all levels per user feedback.
-                gameObject.SetActive(false);
-                Destroy(gameObject);
-                return;
-            }
-
             cachedCollider = GetComponent<Collider2D>();
             cachedRenderers = GetComponentsInChildren<SpriteRenderer>();
             originalScale = transform.localScale;
+            originalPosition = transform.position;
+            originalRotation = transform.rotation;
             if (cachedCollider == null)
             {
                 Debug.LogError($"{nameof(PickupHazard)} on {name} requires a Collider2D.", this);
             }
             else if (!cachedCollider.isTrigger)
             {
-                Debug.LogWarning($"{nameof(PickupHazard)} on {name} requires a trigger Collider2D.", this);
+                if (itemType == PickupHazardType.RoadblockHazard)
+                {
+                    cachedCollider.isTrigger = true;
+                }
+                else
+                {
+                    Debug.LogWarning($"{nameof(PickupHazard)} on {name} requires a trigger Collider2D.", this);
+                }
             }
         }
 
@@ -93,17 +96,27 @@ namespace TaxiRush2D
                     PlaySfx(AudioCue.Nitro);
                     break;
                 case PickupHazardType.RoadblockHazard:
-                    if (health == null)
+                    // Knockable prop: 0 HP damage, never halts taxi, launches/spins away then respawns after 12s
+                    hasTriggered = true;
+                    if (cachedCollider != null) cachedCollider.enabled = false;
+                    Vector2 launchDir = Vector2.up;
+                    Rigidbody2D pRb = player.GetComponentInParent<Rigidbody2D>();
+                    if (pRb != null)
                     {
-                        Debug.LogWarning("RoadblockHazard requires CarHealth on the Player.", player);
-                        applied = false;
-                        break;
+                        Vector2 vel = UnityCompat.GetVelocity(pRb);
+                        if (vel.sqrMagnitude > 0.2f) launchDir = vel.normalized;
                     }
-
-                    health.TakeDamage(Mathf.Max(0f, amount));
-                    FlashPlayer(player.gameObject);
-                    PlaySfx(AudioCue.Crash);
-                    break;
+                    else
+                    {
+                        Vector2 delta = (Vector2)transform.position - (Vector2)player.position;
+                        if (delta.sqrMagnitude > 0.01f) launchDir = delta.normalized;
+                    }
+                    // Slight sideways scatter for arcade feel
+                    launchDir = (launchDir + Random.insideUnitCircle * 0.45f).normalized;
+                    SpawnImpactEffect();
+                    AudioManager.Instance?.PlayScare();
+                    StartCoroutine(KnockAndRespawnCone(launchDir, 12f));
+                    return;
                 case PickupHazardType.FareBonus:
                     if (GameManager.Instance == null)
                     {
@@ -186,6 +199,60 @@ namespace TaxiRush2D
                     AudioManager.Instance.PlayCrash();
                     break;
             }
+        }
+
+        private IEnumerator KnockAndRespawnCone(Vector2 launchDir, float respawnDelay)
+        {
+            const float flyDuration = 0.55f;
+            float elapsed = 0f;
+            float spinSpeed = (Random.value > 0.5f ? 1f : -1f) * Random.Range(420f, 680f);
+            float launchSpeed = Random.Range(5.5f, 8.2f);
+            Vector3 startPos = transform.position;
+
+            while (elapsed < flyDuration)
+            {
+                float dt = Time.deltaTime;
+                elapsed += dt;
+                float t = Mathf.Clamp01(elapsed / flyDuration);
+                float ease = 1f - (1f - t) * (1f - t);
+                transform.position = startPos + (Vector3)(launchDir * (launchSpeed * 0.36f * ease));
+                transform.Rotate(0f, 0f, spinSpeed * dt * (1f - t * 0.6f));
+                transform.localScale = originalScale * Mathf.Lerp(1f, 0.35f, t * t);
+                yield return null;
+            }
+
+            if (cachedRenderers != null)
+            {
+                for (int i = 0; i < cachedRenderers.Length; i++)
+                {
+                    if (cachedRenderers[i] != null) cachedRenderers[i].enabled = false;
+                }
+            }
+
+            yield return new WaitForSeconds(respawnDelay);
+
+            transform.position = originalPosition;
+            transform.rotation = originalRotation;
+            transform.localScale = Vector3.zero;
+            if (cachedRenderers != null)
+            {
+                for (int i = 0; i < cachedRenderers.Length; i++)
+                {
+                    if (cachedRenderers[i] != null) cachedRenderers[i].enabled = true;
+                }
+            }
+
+            float popElapsed = 0f;
+            const float popDur = 0.25f;
+            while (popElapsed < popDur)
+            {
+                popElapsed += Time.deltaTime;
+                transform.localScale = originalScale * Mathf.Clamp01(popElapsed / popDur);
+                yield return null;
+            }
+            transform.localScale = originalScale;
+            if (cachedCollider != null) cachedCollider.enabled = true;
+            hasTriggered = false;
         }
 
         private void SpawnImpactEffect()
