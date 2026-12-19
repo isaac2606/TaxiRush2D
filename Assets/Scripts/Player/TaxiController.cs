@@ -35,8 +35,21 @@ namespace TaxiRush2D
         private AudioSource engineSource;
         private AudioSource screechSource;
         private float lastHornTime = -5f;
+        private float lastNitroSfxTime = -5f;
+        private bool wasNitroActive;
+        private bool isCurrentlySkidding;
+        private bool isCurrentlyBraking;
         private Texture2D hornRingTex;
         private Sprite hornRingSprite;
+        private Texture2D glowDotTex;
+        private Sprite glowDotSprite;
+        private SpriteRenderer leftBrakeLight;
+        private SpriteRenderer rightBrakeLight;
+        private SpriteRenderer taxiSignGlow;
+        private float brakeLightAlpha;
+        private ParticleSystem driftSmokeParticles;
+        private ParticleSystem nitroBurstParticles;
+        private Material sharedParticleMat;
 
         // Cached stunt tracking (zero per-frame FindObjectsOfType)
         private PassengerManager cachedPassengerManager;
@@ -68,7 +81,16 @@ namespace TaxiRush2D
             rb.gravityScale = 0f;
             UnityCompat.SetAngularDrag(rb, 6f);
             currentNitro = maxNitro;
+
+            // Phase 0 alignment: normalize PlayerTaxi sortingOrder to >= 6 across all 3 levels
+            SpriteRenderer taxiSr = GetComponent<SpriteRenderer>();
+            if (taxiSr != null && taxiSr.sortingOrder < 6)
+            {
+                taxiSr.sortingOrder = 6;
+            }
+
             SetupSkidMarks();
+            SetupVehicleLightsAndParticles();
             SetupProceduralVehicleAudio();
         }
 
@@ -85,7 +107,7 @@ namespace TaxiRush2D
             nitroTrail.startWidth = 0.34f;
             nitroTrail.endWidth = 0.04f;
             nitroTrail.emitting = false;
-            nitroTrail.sortingOrder = -1;
+            nitroTrail.sortingOrder = 5;
             nitroTrail.material = new Material(Shader.Find("Sprites/Default"));
             Gradient ng = new Gradient();
             ng.SetKeys(
@@ -105,7 +127,8 @@ namespace TaxiRush2D
             tr.startWidth = 0.14f;
             tr.endWidth = 0.10f;
             tr.emitting = false;
-            tr.sortingOrder = -2;
+            // Phase 0 verified: above Road_Markings (-4) & Road_Tilemap (-8), below Buildings (0) & Vehicles (6)
+            tr.sortingOrder = -3;
             Material mat = new Material(Shader.Find("Sprites/Default"));
             tr.material = mat;
             Gradient g = new Gradient();
@@ -117,20 +140,92 @@ namespace TaxiRush2D
             return tr;
         }
 
+        private void SetupVehicleLightsAndParticles()
+        {
+            const int size = 24;
+            glowDotTex = new Texture2D(size, size, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear };
+            Color[] px = new Color[size * size];
+            float c = (size - 1) * 0.5f;
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = (x - c) / c;
+                    float dy = (y - c) / c;
+                    float a = Mathf.Clamp01(1f - Mathf.Sqrt(dx * dx + dy * dy));
+                    px[y * size + x] = new Color(1f, 1f, 1f, a * a);
+                }
+            }
+            glowDotTex.SetPixels(px);
+            glowDotTex.Apply();
+            glowDotSprite = Sprite.Create(glowDotTex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), size);
+
+            leftBrakeLight = CreateGlowChild("PlayerBrake_L", new Vector3(-0.30f, -0.78f, 0f), new Vector3(0.52f, 0.52f, 1f), 8, new Color(1f, 0.12f, 0.08f, 0.08f));
+            rightBrakeLight = CreateGlowChild("PlayerBrake_R", new Vector3(0.30f, -0.78f, 0f), new Vector3(0.52f, 0.52f, 1f), 8, new Color(1f, 0.12f, 0.08f, 0.08f));
+            taxiSignGlow = CreateGlowChild("TaxiSignGlow", new Vector3(0f, 0.04f, 0f), new Vector3(0.68f, 0.42f, 1f), 8, new Color(0.22f, 1f, 0.48f, 0.85f));
+
+            sharedParticleMat = new Material(Shader.Find("Sprites/Default"));
+            driftSmokeParticles = CreateCarParticleSystem("DriftSmokeEmitter", new Vector3(0f, -0.58f, 0f), 5, 0.35f, 0.26f, 24);
+            nitroBurstParticles = CreateCarParticleSystem("NitroBurstEmitter", new Vector3(0f, -0.76f, 0f), 5, 0.25f, 0.22f, 28);
+        }
+
+        private SpriteRenderer CreateGlowChild(string objName, Vector3 localPos, Vector3 scale, int sortOrder, Color col)
+        {
+            GameObject go = new GameObject(objName);
+            go.transform.SetParent(transform, false);
+            go.transform.localPosition = localPos;
+            go.transform.localScale = scale;
+            SpriteRenderer sr = go.AddComponent<SpriteRenderer>();
+            sr.sprite = glowDotSprite;
+            sr.sortingOrder = sortOrder;
+            sr.color = col;
+            return sr;
+        }
+
+        private ParticleSystem CreateCarParticleSystem(string objName, Vector3 localPos, int sortOrder, float lifetime, float startSize, int maxParticles)
+        {
+            GameObject go = new GameObject(objName);
+            go.transform.SetParent(transform, false);
+            go.transform.localPosition = localPos;
+            ParticleSystem ps = go.AddComponent<ParticleSystem>();
+            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var main = ps.main;
+            main.loop = true;
+            main.playOnAwake = false;
+            main.startLifetime = lifetime;
+            main.startSpeed = new ParticleSystem.MinMaxCurve(0.8f, 2.2f);
+            main.startSize = new ParticleSystem.MinMaxCurve(startSize * 0.7f, startSize * 1.25f);
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.maxParticles = maxParticles;
+            var emission = ps.emission;
+            emission.rateOverTime = 0f;
+            var shape = ps.shape;
+            shape.shapeType = ParticleSystemShapeType.Circle;
+            shape.radius = 0.24f;
+            ParticleSystemRenderer psr = go.GetComponent<ParticleSystemRenderer>();
+            if (psr != null)
+            {
+                psr.sharedMaterial = sharedParticleMat;
+                psr.sortingOrder = sortOrder;
+            }
+            ps.Play();
+            return ps;
+        }
+
         private void SetupProceduralVehicleAudio()
         {
             engineSource = gameObject.AddComponent<AudioSource>();
             engineSource.loop = true;
             engineSource.playOnAwake = false;
-            engineSource.volume = 0.14f;
-            engineSource.clip = CreateToneLoopClip(82f, 164f, 0.45f, 0.35f);
+            engineSource.volume = 0.08f;
+            engineSource.clip = CreateToneLoopClip(55f, 110f, 0.5f, 0.28f);
             engineSource.Play();
 
             screechSource = gameObject.AddComponent<AudioSource>();
             screechSource.loop = true;
             screechSource.playOnAwake = false;
             screechSource.volume = 0f;
-            screechSource.clip = CreateNoiseScreechClip(0.35f);
+            screechSource.clip = CreateNoiseScreechClip(0.4f);
             screechSource.Play();
         }
 
@@ -142,7 +237,7 @@ namespace TaxiRush2D
             for (int i = 0; i < samples; i++)
             {
                 float t = i / (float)sr;
-                data[i] = (Mathf.Sin(2f * Mathf.PI * f1 * t) * 0.65f + Mathf.Sin(2f * Mathf.PI * f2 * t) * 0.35f) * amp;
+                data[i] = (Mathf.Sin(2f * Mathf.PI * f1 * t) * 0.68f + Mathf.Sin(2f * Mathf.PI * f2 * t) * 0.32f) * amp;
             }
             AudioClip clip = AudioClip.Create("EngineHum", samples, 1, sr, false);
             clip.SetData(data, 0);
@@ -154,12 +249,16 @@ namespace TaxiRush2D
             int sr = 22050;
             int samples = Mathf.RoundToInt(sr * duration);
             float[] data = new float[samples];
+            float lp = 0f;
+            float hp = 0f;
+            System.Random rng = new System.Random(42);
             for (int i = 0; i < samples; i++)
             {
-                float t = i / (float)sr;
-                float tone = Mathf.Sin(2f * Mathf.PI * 1420f * t) * 0.55f + Mathf.Sin(2f * Mathf.PI * 1890f * t) * 0.3f;
-                float noise = (UnityEngine.Random.value * 2f - 1f) * 0.25f;
-                data[i] = (tone + noise) * 0.22f;
+                float white = (float)(rng.NextDouble() * 2.0 - 1.0);
+                // Band-pass filtered tire friction noise (warm, never a piercing sine whistle)
+                lp += (white - lp) * 0.24f;
+                hp += (lp - hp) * 0.05f;
+                data[i] = (lp - hp) * 0.26f;
             }
             AudioClip clip = AudioClip.Create("TireScreech", samples, 1, sr, false);
             clip.SetData(data, 0);
@@ -177,6 +276,9 @@ namespace TaxiRush2D
         {
             if (hornRingSprite != null) Destroy(hornRingSprite);
             if (hornRingTex != null) Destroy(hornRingTex);
+            if (glowDotSprite != null) Destroy(glowDotSprite);
+            if (glowDotTex != null) Destroy(glowDotTex);
+            if (sharedParticleMat != null) Destroy(sharedParticleMat);
         }
 
         private void RefreshStuntVehicleCaches()
@@ -216,6 +318,68 @@ namespace TaxiRush2D
                 SpawnHornWaveRing();
                 OnHornHonked?.Invoke(transform.position);
             }
+
+            UpdateVehicleAudioAndVisuals();
+        }
+
+        private void UpdateVehicleAudioAndVisuals()
+        {
+            float sfxScale = AudioManager.Instance != null ? AudioManager.Instance.SfxVolume : 1f;
+            bool activePlay = Time.timeScale > 0f && (GameManager.Instance == null || GameManager.Instance.IsGameActive);
+            float speed = rb != null ? UnityCompat.GetVelocity(rb).magnitude : 0f;
+
+            // Update engine & screech loops in Update() so pausing / ending immediately silences them
+            if (engineSource != null)
+            {
+                engineSource.pitch = Mathf.Lerp(0.75f, 1.55f, Mathf.Clamp01(speed / (maxSpeed * 1.3f)));
+                engineSource.volume = activePlay
+                    ? Mathf.Lerp(0.055f, 0.12f, Mathf.Clamp01(speed / maxSpeed)) * sfxScale
+                    : 0f;
+            }
+            if (screechSource != null)
+            {
+                float targetScreech = (isCurrentlySkidding && activePlay) ? (0.14f * sfxScale) : 0f;
+                screechSource.volume = activePlay
+                    ? Mathf.MoveTowards(screechSource.volume, targetScreech, Time.unscaledDeltaTime * 2.2f)
+                    : 0f;
+            }
+
+            // Player brake lights
+            if (leftBrakeLight != null && rightBrakeLight != null)
+            {
+                float targetAlpha = isCurrentlyBraking ? 0.90f : 0.12f;
+                brakeLightAlpha = Mathf.MoveTowards(brakeLightAlpha, targetAlpha, Time.unscaledDeltaTime * 6f);
+                Color bc = new Color(1f, 0.12f, 0.08f, brakeLightAlpha);
+                leftBrakeLight.color = bc;
+                rightBrakeLight.color = bc;
+            }
+
+            // Rooftop Taxi Sign glow color reflects current passenger state
+            if (taxiSignGlow != null)
+            {
+                if (cachedPassengerManager == null) cachedPassengerManager = UnityCompat.FindFirst<PassengerManager>();
+                Color signCol = new Color(0.22f, 1f, 0.48f, 0.85f); // Vacant green
+                if (cachedPassengerManager != null && cachedPassengerManager.HasPassenger)
+                {
+                    switch (cachedPassengerManager.CurrentTrait)
+                    {
+                        case PassengerTrait.NervousGrandma:
+                            signCol = new Color(0.78f, 0.56f, 1f, 0.92f);
+                            break;
+                        case PassengerTrait.ThrillVip:
+                            signCol = new Color(1f, 0.85f, 0.18f, 0.95f);
+                            break;
+                        case PassengerTrait.GetawaySuspect:
+                            float flash = Mathf.Sin(Time.unscaledTime * 16f) >= 0f ? 0.98f : 0.35f;
+                            signCol = new Color(1f, 0.18f, 0.22f, flash);
+                            break;
+                        default:
+                            signCol = new Color(0.20f, 0.92f, 1f, 0.90f);
+                            break;
+                    }
+                }
+                taxiSignGlow.color = signCol;
+            }
         }
 
         private void FixedUpdate()
@@ -225,6 +389,13 @@ namespace TaxiRush2D
             bool isNitroActive = nitroInput
                                 && currentNitro > 0f
                                 && moveInput > 0f;
+
+            if (isNitroActive && !wasNitroActive && Time.time - lastNitroSfxTime > 0.65f)
+            {
+                lastNitroSfxTime = Time.time;
+                AudioManager.Instance?.PlayNitro();
+            }
+            wasNitroActive = isNitroActive;
 
             if (isNitroActive)
             {
@@ -245,7 +416,14 @@ namespace TaxiRush2D
             {
                 UnityCompat.SetLinearDrag(rb, 0.8f);
                 float accel = moveInput > 0f ? acceleration : reverseAcceleration;
-                if (isNitroActive) accel *= nitroMultiplier;
+                if (isNitroActive && !wasNitroActive && Time.time - lastNitroSfxTime > 0.65f)
+            {
+                lastNitroSfxTime = Time.time;
+                AudioManager.Instance?.PlayNitro();
+            }
+            wasNitroActive = isNitroActive;
+
+            if (isNitroActive) accel *= nitroMultiplier;
 
                 // Extra braking power when pressing opposite direction
                 if ((moveInput > 0f && forwardSpeed < -0.2f) || (moveInput < 0f && forwardSpeed > 0.2f))
@@ -290,21 +468,38 @@ namespace TaxiRush2D
                 rb.MoveRotation(rb.rotation + rotationAmount);
             }
 
-            // Skid marks + engine pitch + tire screech audio
+            // Skid marks + drift smoke/sparks + Nitro exhaust particles
             bool isBrakingHard = (moveInput < -0.1f && forwardSpeed > 3.5f) || (moveInput > 0.1f && forwardSpeed < -2f) || (handbrakeInput && speed > 2.5f);
             bool isSkidding = (speed > 4.2f && Mathf.Abs(steerInput) > 0.55f) || isBrakingHard;
+            isCurrentlySkidding = isSkidding;
+            isCurrentlyBraking = isBrakingHard || moveInput < -0.1f;
+
             if (leftSkid != null) leftSkid.emitting = isSkidding;
             if (rightSkid != null) rightSkid.emitting = isSkidding;
 
-            if (engineSource != null)
+            if (driftSmokeParticles != null)
             {
-                engineSource.pitch = Mathf.Lerp(0.75f, 1.65f, Mathf.Clamp01(speed / (maxSpeed * 1.3f)));
-                engineSource.volume = Time.timeScale > 0f ? Mathf.Lerp(0.08f, 0.18f, Mathf.Clamp01(speed / maxSpeed)) : 0f;
+                var em = driftSmokeParticles.emission;
+                var main = driftSmokeParticles.main;
+                if (isSkidding)
+                {
+                    em.rateOverTime = cleanDriftTimer >= 0.4f ? 34f : 20f;
+                    main.startColor = cleanDriftTimer >= 0.4f
+                        ? new Color(1f, 0.86f, 0.24f, 0.95f) // Telegraph imminent 0.6s clean drift reward!
+                        : new Color(0.86f, 0.88f, 0.92f, 0.55f);
+                }
+                else
+                {
+                    em.rateOverTime = 0f;
+                }
             }
-            if (screechSource != null)
+
+            if (nitroBurstParticles != null)
             {
-                float targetScreech = (isSkidding && Time.timeScale > 0f) ? 0.16f : 0f;
-                screechSource.volume = Mathf.MoveTowards(screechSource.volume, targetScreech, Time.fixedDeltaTime * 1.4f);
+                var em = nitroBurstParticles.emission;
+                var main = nitroBurstParticles.main;
+                em.rateOverTime = isNitroActive ? 38f : 0f;
+                main.startColor = new Color(0.24f, 0.92f, 1f, 0.90f);
             }
         }
 

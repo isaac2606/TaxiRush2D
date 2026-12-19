@@ -39,7 +39,6 @@ namespace TaxiRush2D
         private void Start()
         {
             string activeScene = SceneManager.GetActiveScene().name;
-            PlaySceneBGM(activeScene);
             UpdateCursorState(activeScene == mainMenuScene || IsPaused);
         }
 
@@ -55,7 +54,6 @@ namespace TaxiRush2D
 
         private void OnSceneLoaded(Scene scene, LoadSceneMode mode)
         {
-            PlaySceneBGM(scene.name);
             UpdateCursorState(scene.name == mainMenuScene || IsPaused);
         }
 
@@ -63,24 +61,6 @@ namespace TaxiRush2D
         {
             Cursor.visible = showCursor;
             Cursor.lockState = CursorLockMode.None;
-        }
-
-        private void PlaySceneBGM(string sceneName)
-        {
-            if (AudioManager.Instance == null) return;
-
-            if (sceneName == mainMenuScene)
-            {
-                AudioManager.Instance.PlayMenuBGM();
-            }
-            else if (sceneName.Contains("Level3"))
-            {
-                AudioManager.Instance.PlayNightRushBGM();
-            }
-            else
-            {
-                AudioManager.Instance.PlayDaytimeBGM();
-            }
         }
 
         private void Update()

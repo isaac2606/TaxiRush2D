@@ -54,7 +54,14 @@ namespace TaxiRush2D
         private float targetBgmVolume = 0.35f;
         private float duckUntilTime;
         private int lastTickSecond = -1;
+        private AudioSource[] sfxPool;
+        private int sfxPoolIndex;
         private AudioClip tickClip;
+        private AudioClip stuntClip;
+        private AudioClip whooshClip;
+        private AudioClip scareClip;
+        private AudioClip bustedClip;
+        private AudioClip bonusLostClip;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetInstance()
@@ -153,6 +160,28 @@ namespace TaxiRush2D
             sfxSource.playOnAwake = false;
             sfxSource.loop = false;
             sfxSource.spatialBlend = 0f;
+
+            if (sfxPool == null || sfxPool.Length < 3)
+            {
+                sfxPool = new AudioSource[3];
+                sfxPool[0] = sfxSource;
+                for (int i = 1; i < 3; i++)
+                {
+                    AudioSource extra = gameObject.AddComponent<AudioSource>();
+                    extra.playOnAwake = false;
+                    extra.loop = false;
+                    extra.spatialBlend = 0f;
+                    sfxPool[i] = extra;
+                }
+            }
+        }
+
+        private AudioSource GetNextSfxSource()
+        {
+            EnsureAudioSources();
+            AudioSource src = sfxPool[sfxPoolIndex % sfxPool.Length];
+            sfxPoolIndex = (sfxPoolIndex + 1) % sfxPool.Length;
+            return src;
         }
 
         private void LoadDefaultClips()
@@ -262,7 +291,7 @@ namespace TaxiRush2D
                 tickClip.SetData(data, 0);
             }
             EnsureAudioSources();
-            sfxSource.PlayOneShot(tickClip, 0.35f * SfxVolume);
+            PlayPitchedSFX(tickClip, 0.35f, 1f, duckBgm: false);
         }
 
         public void PlayBGM(AudioClip clip, float volume = 0.5f)
@@ -283,10 +312,16 @@ namespace TaxiRush2D
 
         public void PlaySFX(AudioClip clip, float volume = 1f)
         {
+            PlayPitchedSFX(clip, volume, 1f, duckBgm: clip != buttonClickClip);
+        }
+
+        public void PlayPitchedSFX(AudioClip clip, float volume, float pitch, bool duckBgm = true)
+        {
             if (clip == null) return;
-            EnsureAudioSources();
-            sfxSource.PlayOneShot(clip, Mathf.Clamp01(volume * SfxVolume));
-            if (clip != buttonClickClip)
+            AudioSource src = GetNextSfxSource();
+            src.pitch = Mathf.Clamp(pitch, 0.5f, 2f);
+            src.PlayOneShot(clip, Mathf.Clamp01(volume * SfxVolume));
+            if (duckBgm)
             {
                 duckUntilTime = Time.unscaledTime + 0.35f;
             }
@@ -294,11 +329,105 @@ namespace TaxiRush2D
 
         public void PlayCrash() => PlaySFX(crashClip, crashVolume);
         public void PlayPickup() => PlaySFX(pickupClip, pickupVolume);
-        public void PlayCash() => PlaySFX(cashClip, cashVolume);
+        public void PlayCash() => PlayCash(1);
+        public void PlayCash(int comboMultiplier)
+        {
+            float pitch = 1f + Mathf.Min(Mathf.Max(0, comboMultiplier - 1), 4) * 0.07f;
+            PlayPitchedSFX(cashClip, cashVolume, pitch, duckBgm: true);
+        }
         public void PlayNitro() => PlaySFX(nitroClip, nitroVolume);
         public void PlayHorn() => PlaySFX(hornClip, hornVolume);
         public void PlaySiren() => PlaySFX(sirenClip, sirenVolume);
-        public void PlayButtonClick() => PlaySFX(buttonClickClip, buttonClickVolume);
+        public void PlayButtonClick() => PlayPitchedSFX(buttonClickClip, buttonClickVolume, 1f, duckBgm: false);
+
+        public void PlayStunt(float pitch = 1f)
+        {
+            if (stuntClip == null) stuntClip = CreateTwoToneClip("StuntChime", 660f, 990f, 0.16f, 0.36f);
+            PlayPitchedSFX(stuntClip, 0.65f, pitch, duckBgm: false);
+        }
+
+        public void PlayWhoosh()
+        {
+            if (whooshClip == null) whooshClip = CreateNoiseSweepClip("NearMissWhoosh", 0.18f, 0.34f);
+            PlayPitchedSFX(whooshClip, 0.65f, 1f, duckBgm: false);
+        }
+
+        public void PlayScare()
+        {
+            if (scareClip == null) scareClip = CreateTwoToneClip("PedScareChirp", 520f, 840f, 0.11f, 0.30f);
+            PlayPitchedSFX(scareClip, 0.55f, 1.05f, duckBgm: false);
+        }
+
+        public void PlayBusted()
+        {
+            if (bustedClip == null) bustedClip = CreateDescendingClip("BustedSting", 540f, 180f, 0.48f, 0.42f);
+            PlayPitchedSFX(bustedClip, 0.80f, 1f, duckBgm: true);
+        }
+
+        public void PlayBonusLost(float volumeScale = 1f)
+        {
+            if (bonusLostClip == null) bonusLostClip = CreateDescendingClip("BonusLostBuzz", 360f, 210f, 0.18f, 0.30f);
+            PlayPitchedSFX(bonusLostClip, 0.52f * Mathf.Clamp01(volumeScale), 1f, duckBgm: false);
+        }
+
+        private static AudioClip CreateTwoToneClip(string name, float f1, float f2, float duration, float amp)
+        {
+            int sr = 22050;
+            int samples = Mathf.RoundToInt(sr * duration);
+            int half = samples / 2;
+            float[] data = new float[samples];
+            for (int i = 0; i < samples; i++)
+            {
+                float t = i / (float)sr;
+                float freq = i < half ? f1 : f2;
+                float localNorm = i < half ? (i / (float)Mathf.Max(1, half)) : ((i - half) / (float)Mathf.Max(1, samples - half));
+                float env = Mathf.Sin(Mathf.Clamp01(localNorm) * Mathf.PI);
+                data[i] = Mathf.Sin(2f * Mathf.PI * freq * t) * env * amp;
+            }
+            AudioClip clip = AudioClip.Create(name, samples, 1, sr, false);
+            clip.SetData(data, 0);
+            return clip;
+        }
+
+        private static AudioClip CreateDescendingClip(string name, float startFreq, float endFreq, float duration, float amp)
+        {
+            int sr = 22050;
+            int samples = Mathf.RoundToInt(sr * duration);
+            float[] data = new float[samples];
+            float phase = 0f;
+            for (int i = 0; i < samples; i++)
+            {
+                float norm = i / (float)samples;
+                float freq = Mathf.Lerp(startFreq, endFreq, norm);
+                phase += (2f * Mathf.PI * freq) / sr;
+                float env = (1f - norm) * Mathf.Min(1f, norm * 16f);
+                data[i] = (Mathf.Sin(phase) * 0.72f + Mathf.Sin(phase * 1.5f) * 0.28f) * env * amp;
+            }
+            AudioClip clip = AudioClip.Create(name, samples, 1, sr, false);
+            clip.SetData(data, 0);
+            return clip;
+        }
+
+        private static AudioClip CreateNoiseSweepClip(string name, float duration, float amp)
+        {
+            int sr = 22050;
+            int samples = Mathf.RoundToInt(sr * duration);
+            float[] data = new float[samples];
+            float lp = 0f;
+            System.Random rng = new System.Random(1337);
+            for (int i = 0; i < samples; i++)
+            {
+                float norm = i / (float)samples;
+                float env = Mathf.Sin(norm * Mathf.PI);
+                float white = (float)(rng.NextDouble() * 2.0 - 1.0);
+                float cutoff = Mathf.Lerp(0.08f, 0.35f, env);
+                lp += (white - lp) * cutoff;
+                data[i] = lp * env * amp;
+            }
+            AudioClip clip = AudioClip.Create(name, samples, 1, sr, false);
+            clip.SetData(data, 0);
+            return clip;
+        }
 
         public void PlayMenuBGM() => PlayBGM(menuBgmClip, bgmVolume);
         public void PlayDaytimeBGM() => PlayBGM(daytimeBgmClip, bgmVolume);

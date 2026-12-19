@@ -55,8 +55,9 @@ namespace TaxiRush2D
         public PassengerTrait CurrentTrait { get; private set; } = PassengerTrait.Regular;
         public bool IsVipPassenger => CurrentTrait == PassengerTrait.ThrillVip;
         public bool IsGrandmaSmoothIntact { get; private set; }
+        public bool IsGrandmaPanicking => HasPassenger && CurrentTrait == PassengerTrait.NervousGrandma && IsGrandmaSmoothIntact && grandmaOverSpeedTimer > 0.25f;
         public int FareStuntCashEarned => fareStuntCashEarned;
-        public int MaxStuntCashPerFare => maxStuntCashPerFare;
+        public int MaxStuntCashPerFare => CurrentTrait == PassengerTrait.ThrillVip ? maxStuntCashPerFare * 2 : maxStuntCashPerFare;
         public float GrandmaSafeSpeedLimit => cachedTaxi != null ? cachedTaxi.MaxSpeed * grandmaSafeSpeedRatio : 6.5f;
         public bool IsGetawayProtected => HasPassenger && CurrentTrait == PassengerTrait.GetawaySuspect && (Time.time - deliveryStartTime) < getawayBoardProtectionSeconds;
         public bool CanBeBustedNow => HasPassenger && CurrentTrait == PassengerTrait.GetawaySuspect && !IsGetawayProtected;
@@ -86,14 +87,21 @@ namespace TaxiRush2D
 
         private int fareStuntCashEarned;
         private float fareStuntNitroEarned;
+        private bool shownStuntCapPopup;
+        private bool shownGrandmaPreWarning;
+        private float nextGrandmaBeepTime;
+        private float vipSlowDriveTimer;
 
         private CircleCollider2D triggerZone;
         private SpriteRenderer zoneRenderer;
         private LineRenderer boardingRingRenderer;
+        private LineRenderer bustRingRenderer;
         private Texture2D generatedZoneTexture;
         private Sprite generatedZoneSprite;
         private Texture2D sharedWalkerTexture;
         private Sprite sharedWalkerSprite;
+        private Texture2D sharedCoinTexture;
+        private Sprite sharedCoinSprite;
         private Transform cachedPlayerTransform;
         private TaxiController cachedTaxi;
         private PatrolCarAI[] cachedPatrols = System.Array.Empty<PatrolCarAI>();
@@ -149,6 +157,14 @@ namespace TaxiRush2D
             {
                 Destroy(sharedWalkerTexture);
             }
+            if (sharedCoinSprite != null)
+            {
+                Destroy(sharedCoinSprite);
+            }
+            if (sharedCoinTexture != null)
+            {
+                Destroy(sharedCoinTexture);
+            }
         }
 
         private void Update()
@@ -157,6 +173,7 @@ namespace TaxiRush2D
             {
                 if (zoneRenderer != null) zoneRenderer.enabled = false;
                 if (boardingRingRenderer != null) boardingRingRenderer.enabled = false;
+                if (bustRingRenderer != null) bustRingRenderer.enabled = false;
                 return;
             }
 
@@ -178,6 +195,8 @@ namespace TaxiRush2D
             }
 
             UpdateGrandmaSmoothCheck();
+            UpdateVipSlowCheck();
+            UpdateBustRing();
         }
 
         private void UpdateGrandmaSmoothCheck()
@@ -191,6 +210,20 @@ namespace TaxiRush2D
             if (recklessAction || overSpeed)
             {
                 grandmaOverSpeedTimer += Time.deltaTime;
+                if (grandmaOverSpeedTimer >= 0.35f)
+                {
+                    if (!shownGrandmaPreWarning)
+                    {
+                        shownGrandmaPreWarning = true;
+                        Vector3 pos = cachedPlayerTransform != null ? cachedPlayerTransform.position : transform.position;
+                        WorldPopup.Show(pos + Vector3.up * 1.1f, "! SLOW DOWN !", new Color(1f, 0.78f, 0.20f, 1f), 1.05f);
+                    }
+                    if (Time.time >= nextGrandmaBeepTime)
+                    {
+                        nextGrandmaBeepTime = Time.time + 0.50f;
+                        AudioManager.Instance?.PlayBonusLost(0.55f);
+                    }
+                }
                 if (grandmaOverSpeedTimer >= grandmaGraceSeconds)
                 {
                     FailGrandmaSmoothBonus("SLOW DOWN! BONUS LOST");
@@ -199,6 +232,33 @@ namespace TaxiRush2D
             else
             {
                 grandmaOverSpeedTimer = Mathf.Max(0f, grandmaOverSpeedTimer - Time.deltaTime * 1.5f);
+                if (grandmaOverSpeedTimer <= 0.05f) shownGrandmaPreWarning = false;
+            }
+        }
+
+        private void UpdateVipSlowCheck()
+        {
+            if (!HasPassenger || CurrentTrait != PassengerTrait.ThrillVip || cachedTaxi == null)
+            {
+                vipSlowDriveTimer = 0f;
+                return;
+            }
+
+            if (cachedTaxi.CurrentSpeed < cachedTaxi.MaxSpeed * 0.40f)
+            {
+                vipSlowDriveTimer += Time.deltaTime;
+                if (vipSlowDriveTimer >= 3.0f)
+                {
+                    vipSlowDriveTimer = 0f;
+                    ReducePatience(2.5f);
+                    Vector3 pos = cachedPlayerTransform != null ? cachedPlayerTransform.position : transform.position;
+                    WorldPopup.Show(pos + Vector3.up * 1.1f, "VIP IS BORED!", new Color(1f, 0.84f, 0.16f, 1f), 1.0f);
+                    AudioManager.Instance?.PlayBonusLost(0.6f);
+                }
+            }
+            else
+            {
+                vipSlowDriveTimer = Mathf.Max(0f, vipSlowDriveTimer - Time.deltaTime * 2f);
             }
         }
 
@@ -207,7 +267,8 @@ namespace TaxiRush2D
             if (!IsGrandmaSmoothIntact) return;
             IsGrandmaSmoothIntact = false;
             Vector3 pos = cachedPlayerTransform != null ? cachedPlayerTransform.position : transform.position;
-            SpawnWorldAlertPopup(pos, message, new Color(1f, 0.65f, 0.25f, 1f));
+            WorldPopup.Show(pos + Vector3.up * 1.1f, message, new Color(1f, 0.52f, 0.20f, 1f), 1.05f);
+            AudioManager.Instance?.PlayBonusLost(1f);
         }
 
         private PassengerTrait SelectNextTrait(int spawnNumber)
@@ -308,6 +369,9 @@ namespace TaxiRush2D
             hadCrashDuringRide = false;
             fareStuntCashEarned = 0;
             fareStuntNitroEarned = 0f;
+            shownStuntCapPopup = false;
+            shownGrandmaPreWarning = false;
+            vipSlowDriveTimer = 0f;
             grandmaOverSpeedTimer = 0f;
             IsGrandmaSmoothIntact = CurrentTrait == PassengerTrait.NervousGrandma;
             deliveryStartTime = Time.time;
@@ -319,12 +383,14 @@ namespace TaxiRush2D
 
             SyncZonePosition();
             UpdateZoneIndicatorVisual();
-            SpawnBoardingWalker(pickupPosition);
+            SpawnBoardingWalker(pickupPosition, GetActiveZoneColor());
 
             if (CurrentTrait == PassengerTrait.GetawaySuspect)
             {
                 GameManager.Instance?.AddWantedLevel(2);
                 AlertAllPatrolsForGetaway(22f);
+                Vector3 pPos = cachedPlayerTransform != null ? cachedPlayerTransform.position : pickupPosition;
+                WorldPopup.Show(pPos + Vector3.up * 1.2f, "HEAD START!", new Color(0.24f, 0.94f, 1f, 1f), 1.15f);
                 OnTraitHintTriggered?.Invoke("GETAWAY SUSPECT! Evade police to drop-off for $180 — don't get cornered for 1s!");
             }
             else if (CurrentTrait == PassengerTrait.NervousGrandma)
@@ -392,9 +458,10 @@ namespace TaxiRush2D
             BreakOffAllPatrolChases();
 
             CameraFollow.Instance?.TriggerShake(0.38f, 0.45f);
-            AudioManager.Instance?.PlaySiren();
-            AudioManager.Instance?.PlayCrash();
-            SpawnWorldAlertPopup(bustPos, $"BUSTED! -${bustedFineAmount} FINE", new Color(1f, 0.16f, 0.22f, 1f));
+            CameraFollow.Instance?.TriggerHitstop(0.05f);
+            StartCoroutine(BustedSlowMotionPunch());
+            AudioManager.Instance?.PlayBusted();
+            WorldPopup.Show(bustPos + Vector3.up * 1.15f, $"BUSTED! -${bustedFineAmount} FINE", new Color(1f, 0.16f, 0.22f, 1f), 1.25f);
             OnTraitHintTriggered?.Invoke($"BUSTED BY POLICE! Lost Getaway fare & fined -${bustedFineAmount}!");
 
             if (GameManager.Instance == null || GameManager.Instance.IsGameActive)
@@ -405,6 +472,22 @@ namespace TaxiRush2D
             {
                 ActiveTarget = null;
                 UpdateZoneIndicatorVisual();
+            }
+        }
+
+        private static IEnumerator BustedSlowMotionPunch()
+        {
+            if (Time.timeScale <= 0f) yield break;
+            if (SceneFlowManager.Instance != null && SceneFlowManager.Instance.IsPaused) yield break;
+
+            Time.timeScale = 0.25f;
+            yield return new WaitForSecondsRealtime(0.35f);
+
+            bool isPaused = SceneFlowManager.Instance != null && SceneFlowManager.Instance.IsPaused;
+            bool gameInactive = GameManager.Instance != null && !GameManager.Instance.IsGameActive;
+            if (!isPaused && !gameInactive)
+            {
+                Time.timeScale = 1f;
             }
         }
 
@@ -460,9 +543,12 @@ namespace TaxiRush2D
                 ? Mathf.Max(currentBaseFare + smoothBonusAward, GameManager.Instance.CurrentFare - fareBefore)
                 : currentBaseFare + smoothBonusAward;
 
-            AudioManager.Instance?.PlayCash();
+            AudioManager.Instance?.PlayCash(fastDelivery ? appliedCombo : 1);
             int tipAmount = Mathf.Max(0, earnedAmount - currentBaseFare - smoothBonusAward);
+            Color traitColor = GetActiveZoneColor();
             SpawnDeliveryPopup(dropOffPosition, currentBaseFare, tipAmount, smoothBonusAward, fastDelivery ? appliedCombo : 1, completedTrait);
+            SpawnDropOffWalker(dropOffPosition, traitColor);
+            SpawnCoinBurst(dropOffPosition);
 
             if (GameManager.Instance == null || GameManager.Instance.IsGameActive)
             {
@@ -485,11 +571,23 @@ namespace TaxiRush2D
             if (GameManager.Instance != null && !GameManager.Instance.IsGameActive) return false;
             if (CurrentTrait == PassengerTrait.NervousGrandma) return false;
 
-            int remainingCash = Mathf.Max(0, maxStuntCashPerFare - fareStuntCashEarned);
-            float remainingNitro = Mathf.Max(0f, maxStuntNitroPerFare - fareStuntNitroEarned);
-            if (remainingCash <= 0 && remainingNitro <= 0.1f) return false;
+            bool isVip = CurrentTrait == PassengerTrait.ThrillVip;
+            int scaledCash = isVip ? requestedCash * 2 : requestedCash;
+            int capCash = MaxStuntCashPerFare;
 
-            int cashToAward = Mathf.Min(requestedCash, remainingCash);
+            int remainingCash = Mathf.Max(0, capCash - fareStuntCashEarned);
+            float remainingNitro = Mathf.Max(0f, maxStuntNitroPerFare - fareStuntNitroEarned);
+            if (remainingCash <= 0 && remainingNitro <= 0.1f)
+            {
+                if (!shownStuntCapPopup)
+                {
+                    shownStuntCapPopup = true;
+                    WorldPopup.Show(worldPos + Vector3.up * 1.0f, "MAX STUNT TIPS!", new Color(0.95f, 0.86f, 0.45f, 1f), 0.9f);
+                }
+                return false;
+            }
+
+            int cashToAward = Mathf.Min(scaledCash, remainingCash);
             float nitroToAward = Mathf.Min(requestedNitro, remainingNitro);
 
             fareStuntCashEarned += cashToAward;
@@ -497,21 +595,28 @@ namespace TaxiRush2D
 
             if (cashToAward > 0)
             {
-                GameManager.Instance?.AddBonusFare(cashToAward);
+                GameManager.Instance?.AddStuntFare(cashToAward);
             }
             if (nitroToAward > 0.1f && cachedTaxi != null)
             {
                 cachedTaxi.AddNitro(nitroToAward);
             }
 
-            if (isNearMiss) GameManager.Instance?.RecordNearMiss(cashToAward);
-            else GameManager.Instance?.RecordDrift(cashToAward);
+            if (isNearMiss)
+            {
+                GameManager.Instance?.RecordNearMiss();
+                AudioManager.Instance?.PlayWhoosh();
+            }
+            else
+            {
+                GameManager.Instance?.RecordDrift();
+            }
+            AudioManager.Instance?.PlayStunt(isVip ? 1.15f : 1.0f);
 
-            string vipTag = CurrentTrait == PassengerTrait.ThrillVip ? "VIP " : "";
+            string vipTag = isVip ? "VIP 2x " : "";
             string cashText = cashToAward > 0 ? $" +${cashToAward}" : " +NITRO";
-            SpawnWorldAlertPopup(worldPos, $"{vipTag}{label}{cashText}", new Color(0.28f, 0.96f, 1f, 1f));
-            OnTraitHintTriggered?.Invoke($"{vipTag}{label}{cashText}  (Stunts: ${fareStuntCashEarned}/${maxStuntCashPerFare})");
-            AudioManager.Instance?.PlayPickup();
+            Color popCol = isVip ? new Color(1f, 0.86f, 0.20f, 1f) : new Color(0.28f, 0.96f, 1f, 1f);
+            WorldPopup.Show(worldPos + Vector3.up * 1.05f, $"{vipTag}{label}{cashText}", popCol, 1.0f);
             return true;
         }
 
@@ -661,9 +766,71 @@ namespace TaxiRush2D
 
             generatedZoneSprite = CreateZoneRingSprite(64);
             zoneRenderer.sprite = generatedZoneSprite;
-            zoneRenderer.sortingOrder = 2;
+            // Phase 0 verified: above LevelAtmosphere tint (3), below Vehicles (6/7)
+            zoneRenderer.sortingOrder = 5;
             EnsureBoardingRing();
+            EnsureBustRing();
             UpdateZoneIndicatorVisual();
+        }
+
+        private void EnsureBustRing()
+        {
+            if (bustRingRenderer != null) return;
+            GameObject ringObj = new GameObject("BustProgressRing");
+            ringObj.transform.SetParent(transform, false);
+            bustRingRenderer = ringObj.AddComponent<LineRenderer>();
+            bustRingRenderer.useWorldSpace = true;
+            bustRingRenderer.loop = false;
+            bustRingRenderer.startWidth = 0.28f;
+            bustRingRenderer.endWidth = 0.28f;
+            bustRingRenderer.positionCount = 0;
+            bustRingRenderer.sortingOrder = 14;
+            bustRingRenderer.material = new Material(Shader.Find("Sprites/Default"));
+            bustRingRenderer.startColor = new Color(1f, 0.14f, 0.18f, 0.96f);
+            bustRingRenderer.endColor = new Color(1f, 0.45f, 0.12f, 0.96f);
+            bustRingRenderer.enabled = false;
+        }
+
+        private void UpdateBustRing()
+        {
+            if (bustRingRenderer == null) return;
+            if (!CanBeBustedNow || cachedPlayerTransform == null)
+            {
+                if (bustRingRenderer.enabled) bustRingRenderer.enabled = false;
+                return;
+            }
+
+            float maxBust = 0f;
+            if (cachedPatrols != null)
+            {
+                for (int i = 0; i < cachedPatrols.Length; i++)
+                {
+                    if (cachedPatrols[i] != null && cachedPatrols[i].BustProgressNormalized > maxBust)
+                    {
+                        maxBust = cachedPatrols[i].BustProgressNormalized;
+                    }
+                }
+            }
+
+            if (maxBust <= 0.05f)
+            {
+                if (bustRingRenderer.enabled) bustRingRenderer.enabled = false;
+                return;
+            }
+
+            bustRingRenderer.enabled = true;
+            Vector3 center = cachedPlayerTransform.position;
+            const float radius = 1.65f;
+            int activeCount = Mathf.Clamp(Mathf.CeilToInt(maxBust * BoardingRingSegments) + 1, 2, BoardingRingSegments + 1);
+            bustRingRenderer.positionCount = activeCount;
+            float totalAngle = maxBust * Mathf.PI * 2f;
+
+            for (int i = 0; i < activeCount; i++)
+            {
+                float t = (float)i / (activeCount - 1);
+                float angle = (Mathf.PI * 0.5f) - (t * totalAngle);
+                bustRingRenderer.SetPosition(i, new Vector3(center.x + Mathf.Cos(angle) * radius, center.y + Mathf.Sin(angle) * radius, 0f));
+            }
         }
 
         private void EnsureBoardingRing()
@@ -752,7 +919,7 @@ namespace TaxiRush2D
             sharedWalkerSprite = Sprite.Create(sharedWalkerTexture, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 24f);
         }
 
-        private void SpawnBoardingWalker(Vector3 startPos)
+        private void SpawnBoardingWalker(Vector3 startPos, Color traitColor)
         {
             if (cachedPlayerTransform == null)
             {
@@ -767,9 +934,96 @@ namespace TaxiRush2D
             walker.transform.localScale = Vector3.one * 0.72f;
             SpriteRenderer sr = walker.AddComponent<SpriteRenderer>();
             sr.sprite = sharedWalkerSprite;
-            sr.color = new Color(0.28f, 0.96f, 0.55f, 1f);
+            sr.color = new Color(traitColor.r, traitColor.g, traitColor.b, 1f);
             sr.sortingOrder = 15;
             StartCoroutine(AnimateBoardingWalker(walker, sr, startPos, cachedPlayerTransform));
+        }
+
+        private void SpawnDropOffWalker(Vector3 bayPos, Color traitColor)
+        {
+            if (cachedPlayerTransform == null) return;
+            EnsureSharedWalkerSprite();
+            Vector3 startPos = cachedPlayerTransform.position;
+            Vector3 exitTarget = bayPos + new Vector3(0.95f, 0.75f, 0f);
+            GameObject walker = new GameObject("ExitingPassenger");
+            walker.transform.position = startPos;
+            walker.transform.localScale = Vector3.one * 0.35f;
+            SpriteRenderer sr = walker.AddComponent<SpriteRenderer>();
+            sr.sprite = sharedWalkerSprite;
+            sr.color = new Color(traitColor.r, traitColor.g, traitColor.b, 1f);
+            sr.sortingOrder = 15;
+            StartCoroutine(AnimateDropOffWalker(walker, sr, startPos, exitTarget));
+        }
+
+        private static IEnumerator AnimateDropOffWalker(GameObject walker, SpriteRenderer sr, Vector3 fromPos, Vector3 toPos)
+        {
+            const float duration = 0.45f;
+            float elapsed = 0f;
+            Color baseCol = sr.color;
+            while (elapsed < duration && walker != null)
+            {
+                elapsed += Time.deltaTime;
+                float t = Mathf.Clamp01(elapsed / duration);
+                walker.transform.position = Vector3.Lerp(fromPos, toPos, t);
+                walker.transform.localScale = Vector3.one * Mathf.Lerp(0.35f, 0.78f, Mathf.Min(1f, t * 2f));
+                if (sr != null) sr.color = new Color(baseCol.r, baseCol.g, baseCol.b, 1f - t);
+                yield return null;
+            }
+            if (walker != null) Destroy(walker);
+        }
+
+        private void EnsureSharedCoinSprite()
+        {
+            if (sharedCoinSprite != null) return;
+            const int size = 16;
+            sharedCoinTexture = new Texture2D(size, size, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point };
+            float c = (size - 1) * 0.5f;
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float r = Mathf.Sqrt((x - c) * (x - c) + (y - c) * (y - c)) / c;
+                    if (r <= 0.72f) sharedCoinTexture.SetPixel(x, y, new Color(1f, 0.88f, 0.22f, 1f));
+                    else if (r <= 0.92f) sharedCoinTexture.SetPixel(x, y, new Color(0.85f, 0.58f, 0.08f, 1f));
+                    else sharedCoinTexture.SetPixel(x, y, Color.clear);
+                }
+            }
+            sharedCoinTexture.Apply();
+            sharedCoinSprite = Sprite.Create(sharedCoinTexture, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 24f);
+        }
+
+        private void SpawnCoinBurst(Vector3 centerPos)
+        {
+            EnsureSharedCoinSprite();
+            for (int i = 0; i < 8; i++)
+            {
+                GameObject coin = new GameObject("CoinArc");
+                coin.transform.position = centerPos;
+                coin.transform.localScale = Vector3.one * 0.75f;
+                SpriteRenderer sr = coin.AddComponent<SpriteRenderer>();
+                sr.sprite = sharedCoinSprite;
+                sr.sortingOrder = 16;
+                float angle = (i / 8f) * Mathf.PI * 2f + Random.Range(-0.2f, 0.2f);
+                Vector3 vel = new Vector3(Mathf.Cos(angle) * Random.Range(2.2f, 4.0f), Mathf.Sin(angle) * Random.Range(2.0f, 3.8f) + 1.5f, 0f);
+                StartCoroutine(AnimateCoin(coin, sr, vel));
+            }
+        }
+
+        private static IEnumerator AnimateCoin(GameObject coin, SpriteRenderer sr, Vector3 vel)
+        {
+            const float life = 0.55f;
+            float elapsed = 0f;
+            while (elapsed < life && coin != null)
+            {
+                float dt = Time.unscaledDeltaTime;
+                elapsed += dt;
+                float t = Mathf.Clamp01(elapsed / life);
+                coin.transform.position += vel * dt;
+                vel.y -= 7.5f * dt;
+                if (sr != null) sr.color = new Color(1f, 1f, 1f, 1f - t);
+                yield return null;
+            }
+            if (coin != null) Destroy(coin);
         }
 
         private static IEnumerator AnimateBoardingWalker(GameObject walker, SpriteRenderer sr, Vector3 fromPos, Transform targetCar)
@@ -885,89 +1139,27 @@ namespace TaxiRush2D
             if (needDropOffs && foundDropOffs.Count > 0) dropOffPoints = foundDropOffs.ToArray();
         }
 
-        private void SpawnWorldAlertPopup(Vector3 position, string message, Color color)
-        {
-            GameObject popup = new GameObject("TraitAlertPopup");
-            popup.transform.position = new Vector3(position.x, position.y + 1.0f, 0f);
-
-            TextMesh textMesh = popup.AddComponent<TextMesh>();
-            textMesh.text = message;
-            textMesh.anchor = TextAnchor.MiddleCenter;
-            textMesh.alignment = TextAlignment.Center;
-            textMesh.fontSize = 46;
-            textMesh.characterSize = 0.08f;
-            textMesh.color = color;
-
-            MeshRenderer mr = popup.GetComponent<MeshRenderer>();
-            if (mr != null) mr.sortingOrder = 26;
-            StartCoroutine(AnimatePopup(popup, textMesh, color));
-        }
-
         private void SpawnDeliveryPopup(Vector3 position, int baseAmount, int tipAmount, int smoothBonus, int comboMultiplier, PassengerTrait trait)
         {
-            GameObject popup = new GameObject("DeliveryFarePopup");
-            popup.transform.position = new Vector3(position.x, position.y + 0.8f, 0f);
-
-            TextMesh textMesh = popup.AddComponent<TextMesh>();
             string prefix = trait == PassengerTrait.ThrillVip ? "VIP "
                 : (trait == PassengerTrait.GetawaySuspect ? "GETAWAY! "
                 : (smoothBonus > 0 ? "SMOOTH! " : ""));
 
+            string text;
             if (smoothBonus > 0)
-            {
-                textMesh.text = $"{prefix}+${baseAmount} +${smoothBonus} CALM";
-            }
+                text = $"{prefix}+${baseAmount} +${smoothBonus} CALM";
             else if (tipAmount > 0 && comboMultiplier > 1)
-            {
-                textMesh.text = $"{prefix}+${baseAmount} +${tipAmount} TIP! x{comboMultiplier}";
-            }
+                text = $"{prefix}+${baseAmount} +${tipAmount} TIP! x{comboMultiplier}";
             else if (tipAmount > 0)
-            {
-                textMesh.text = $"{prefix}+${baseAmount} +${tipAmount} TIP!";
-            }
+                text = $"{prefix}+${baseAmount} +${tipAmount} TIP!";
             else
-            {
-                textMesh.text = $"{prefix}+${baseAmount}";
-            }
-            textMesh.anchor = TextAnchor.MiddleCenter;
-            textMesh.alignment = TextAlignment.Center;
-            textMesh.fontSize = 48;
-            textMesh.characterSize = 0.08f;
-            textMesh.color = (tipAmount > 0 || comboMultiplier > 1)
+                text = $"{prefix}+${baseAmount}";
+
+            Color col = (tipAmount > 0 || comboMultiplier > 1 || smoothBonus > 0)
                 ? new Color(1f, 0.88f, 0.22f, 1f)
                 : new Color(0.30f, 1f, 0.50f, 1f);
 
-            MeshRenderer meshRenderer = popup.GetComponent<MeshRenderer>();
-            if (meshRenderer != null)
-            {
-                meshRenderer.sortingOrder = 25;
-            }
-
-            StartCoroutine(AnimatePopup(popup, textMesh, textMesh.color));
-        }
-
-        private static IEnumerator AnimatePopup(GameObject popup, TextMesh textMesh, Color initialColor)
-        {
-            const float duration = 0.95f;
-            float elapsed = 0f;
-
-            while (elapsed < duration && popup != null)
-            {
-                float dt = Time.unscaledDeltaTime;
-                elapsed += dt;
-                float t = Mathf.Clamp01(elapsed / duration);
-                popup.transform.position += Vector3.up * (dt * 0.85f);
-                if (textMesh != null)
-                {
-                    textMesh.color = new Color(initialColor.r, initialColor.g, initialColor.b, 1f - t);
-                }
-                yield return null;
-            }
-
-            if (popup != null)
-            {
-                Destroy(popup);
-            }
+            WorldPopup.Show(new Vector3(position.x, position.y + 0.9f, 0f), text, col, 1.15f);
         }
     }
 }

@@ -24,6 +24,8 @@ namespace TaxiRush2D
         [SerializeField] private bool respawnPickups = true;
         [SerializeField] private float respawnCooldown = 18f;
 
+        private static Material sharedParticleMaterial;
+
         private bool hasTriggered;
         private Collider2D cachedCollider;
         private SpriteRenderer[] cachedRenderers;
@@ -215,6 +217,18 @@ namespace TaxiRush2D
             var shape = particles.shape;
             shape.shapeType = ParticleSystemShapeType.Circle;
             shape.radius = 0.15f;
+
+            ParticleSystemRenderer psr = effectObject.GetComponent<ParticleSystemRenderer>();
+            if (psr != null)
+            {
+                if (sharedParticleMaterial == null)
+                {
+                    sharedParticleMaterial = new Material(Shader.Find("Sprites/Default"));
+                }
+                psr.sharedMaterial = sharedParticleMaterial;
+                psr.sortingOrder = 15;
+            }
+
             particles.Play();
             Destroy(effectObject, 1f);
         }
@@ -259,42 +273,7 @@ namespace TaxiRush2D
 
         private static void SpawnCashPopup(Vector3 position, int amount)
         {
-            GameObject popup = new GameObject("Floating Cash Popup");
-            popup.transform.position = position + Vector3.up * 0.6f;
-
-            TextMesh text = popup.AddComponent<TextMesh>();
-            text.text = $"+${amount}";
-            text.anchor = TextAnchor.MiddleCenter;
-            text.alignment = TextAlignment.Center;
-            text.fontSize = 48;
-            text.characterSize = 0.08f;
-            text.color = new Color(0.35f, 1f, 0.45f);
-            popup.GetComponent<MeshRenderer>().sortingOrder = 20;
-
-            if (AudioManager.Instance == null)
-            {
-                Debug.LogWarning("Cash popup cannot animate because AudioManager is unavailable.", popup);
-                Destroy(popup, 0.8f);
-                return;
-            }
-
-            AudioManager.Instance.StartCoroutine(AnimateCashPopup(popup, text, text.color));
-        }
-
-        private static IEnumerator AnimateCashPopup(GameObject popup, TextMesh text, Color initialColor)
-        {
-            const float lifetime = 0.8f;
-            float elapsed = 0f;
-            while (elapsed < lifetime && popup != null)
-            {
-                elapsed += Time.deltaTime;
-                float normalizedTime = Mathf.Clamp01(elapsed / lifetime);
-                popup.transform.position += Vector3.up * (Time.deltaTime * 0.7f);
-                text.color = new Color(initialColor.r, initialColor.g, initialColor.b, 1f - normalizedTime);
-                yield return null;
-            }
-
-            if (popup != null) Destroy(popup);
+            WorldPopup.Show(position + Vector3.up * 0.6f, $"+${amount}", new Color(0.35f, 1f, 0.45f, 1f), 0.95f);
         }
 
         private enum AudioCue

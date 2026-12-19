@@ -1,3 +1,4 @@
+using System.Collections;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -8,8 +9,9 @@ namespace TaxiRush2D
 {
     /// <summary>
     /// Owner: Mohamed Ishak Sakkej (SWE2409143)
-    /// Controls the In-Game HUD (Timer, Fare/Quota, Car HP, Nitro, Combo)
-    /// and Pause / Win / Game Over panels.
+    /// Controls the In-Game HUD (Timer, Fare/Quota Progress, Arcade Comms Passenger Card,
+    /// Car HP, Nitro, Speedometer, Pursuit Badge/Edge Flash, 2s Level Title Card),
+    /// Pause Utility Modals, and City Gazette Win / Game Over screens with animated Stars.
     /// </summary>
     public class UIManager : MonoBehaviour
     {
@@ -40,30 +42,60 @@ namespace TaxiRush2D
         private Rigidbody2D boundTaxiRb;
         private PassengerManager passengerManager;
         private Camera mainCam;
-        private TMP_Text objectiveStatusText;
+
         private TMP_Text speedText;
+        private Image quotaBarFill;
         private GameObject hintBannerRoot;
         private TMP_Text hintBannerText;
         private float hintHideAtTime;
         private bool shownGrandmaHint;
         private bool shownGetawayHint;
+
+        // Controls auto-fade strip
+        private CanvasGroup controlsStripGroup;
+        private float controlsStripElapsed;
+
+        // Arcade Comms Passenger Card (top-left below 96px TopHUDBar)
         private GameObject passengerCardRoot;
+        private RectTransform passengerCardRect;
+        private Vector2 passengerCardBasePos = new Vector2(24f, -108f);
+        private Image passengerCardBg;
         private Image passengerCardAccent;
+        private Image passengerCardPortrait;
         private TMP_Text passengerCardTitle;
         private TMP_Text passengerCardSub;
+        private Image cardProgressFill;
+        private PassengerTrait lastPortraitTrait = (PassengerTrait)(-1);
+
+        // Pursuit Badge (hidden when CLEAR) & edge flash
         private GameObject pursuitBadgeRoot;
         private Image pursuitBadgeBg;
         private TMP_Text pursuitBadgeText;
+        private Image pursuitEdgeFlash;
         private PatrolCarAI[] cachedPatrols;
         private float nextPatrolRefreshTime;
-        private GameObject patienceBarRoot;
-        private Image patienceBarFill;
+
+        // Off-screen target arrow & vignette
         private RectTransform offscreenIndicatorRect;
         private Image offscreenIndicatorImage;
         private Texture2D edgeArrowTexture;
         private Sprite edgeArrowSprite;
         private Texture2D vignetteTexture;
         private Sprite vignetteSprite;
+
+        // Pause utility modals
+        private GameObject pauseAudioModal;
+        private GameObject pauseControlsModal;
+        private Slider pauseMasterSlider;
+        private Slider pauseMusicSlider;
+        private Slider pauseSfxSlider;
+        private TMP_Text pauseMasterVal;
+        private TMP_Text pauseMusicVal;
+        private TMP_Text pauseSfxVal;
+
+        // City Gazette star icons on WinPanel
+        private Image[] winStarImages;
+
         private int lastFare;
         private int lastQuota;
 
@@ -96,9 +128,11 @@ namespace TaxiRush2D
             if (winPanel != null) winPanel.SetActive(false);
             if (gameOverPanel != null) gameOverPanel.SetActive(false);
 
-            EnsureOptionalHudLabels();
+            EnsureOptionalHudElements();
+            EnsurePauseUtilityButtons();
             WireOverlayButtons();
             BindEvents();
+
             passengerManager = UnityCompat.FindFirst<PassengerManager>();
             if (passengerManager != null)
             {
@@ -108,7 +142,44 @@ namespace TaxiRush2D
             nextPatrolRefreshTime = Time.unscaledTime + 2f;
             mainCam = Camera.main;
             if (boundTaxi != null) boundTaxiRb = boundTaxi.GetComponent<Rigidbody2D>();
-            ShowLevelBriefingHint();
+
+            StartCoroutine(ShowLevelTitleCardRoutine());
+        }
+
+        private void Update()
+        {
+            // Push-your-luck Cash Out on Enter once QuotaReached is true
+            bool paused = SceneFlowManager.Instance != null && SceneFlowManager.Instance.IsPaused;
+            if (!paused && GameManager.Instance != null && GameManager.Instance.IsGameActive && GameManager.Instance.QuotaReached)
+            {
+                if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter))
+                {
+                    GameManager.Instance.CashOut();
+                }
+            }
+
+            // Auto-fade bottom controls legend strip after 12s of active play
+            if (controlsStripGroup != null && controlsStripGroup.gameObject.activeSelf && Time.timeScale > 0f)
+            {
+                controlsStripElapsed += Time.deltaTime;
+                if (controlsStripElapsed >= 12f)
+                {
+                    controlsStripGroup.alpha = Mathf.MoveTowards(controlsStripGroup.alpha, 0f, Time.deltaTime * 1.2f);
+                    if (controlsStripGroup.alpha <= 0.01f)
+                    {
+                        controlsStripGroup.gameObject.SetActive(false);
+                    }
+                }
+            }
+        }
+
+        private void LateUpdate()
+        {
+            UpdatePassengerCard();
+            UpdateSpeedometer();
+            UpdateOffscreenIndicator();
+            UpdatePursuitBadge();
+            UpdateHintBanner();
         }
 
         private void WireOverlayButtons()
@@ -133,6 +204,8 @@ namespace TaxiRush2D
                 Button btn = buttons[i];
                 if (btn == null) continue;
                 string n = btn.gameObject.name.ToLowerInvariant();
+                if (n.Contains("pauseaudio") || n.Contains("pausecontrols") || n.Contains("closemodal")) continue;
+
                 TMP_Text label = btn.GetComponentInChildren<TMP_Text>(true);
                 string txt = label != null ? label.text.ToLowerInvariant() : "";
 
@@ -180,359 +253,549 @@ namespace TaxiRush2D
             }
         }
 
-        private void LateUpdate()
+        private void EnsureOptionalHudElements()
         {
-            UpdateObjectiveStatus();
-            UpdatePassengerCard();
-            UpdateSpeedometer();
-            UpdateOffscreenIndicator();
-            UpdatePursuitBadge();
-            UpdateHintBanner();
+            EnsureSubtleVignetteAndPursuitFlash();
+            EnsureQuotaProgressBar();
+            EnsureArcadeCommsPassengerCard();
+            EnsureSpeedometer();
+            EnsureOffscreenArrow();
+            EnsurePursuitBadge();
+            EnsureHintBanner();
+            EnsureControlsLegendStrip();
         }
 
-        private void EnsureOptionalHudLabels()
+        private void EnsureSubtleVignetteAndPursuitFlash()
         {
-            EnsureSubtleVignette();
-
-            if (winSummaryText == null && winPanel != null)
+            if (vignetteSprite == null)
             {
-                GameObject summaryObj = new GameObject("WinSummaryText", typeof(RectTransform), typeof(TextMeshProUGUI));
-                summaryObj.transform.SetParent(winPanel.transform, false);
-                RectTransform rect = summaryObj.GetComponent<RectTransform>();
-                rect.anchorMin = new Vector2(0.5f, 0.5f);
-                rect.anchorMax = new Vector2(0.5f, 0.5f);
-                rect.pivot = new Vector2(0.5f, 0.5f);
-                rect.anchoredPosition = new Vector2(0f, 118f);
-                rect.sizeDelta = new Vector2(680f, 156f);
-                TextMeshProUGUI tmp = summaryObj.GetComponent<TextMeshProUGUI>();
-                if (tmp.font == null && timerText != null) tmp.font = timerText.font;
-                tmp.fontSize = 20;
-                tmp.alignment = TextAlignmentOptions.Center;
-                tmp.color = Color.white;
-                winSummaryText = tmp;
-            }
-            else if (winSummaryText != null)
-            {
-                RectTransform rect = winSummaryText.rectTransform;
-                rect.sizeDelta = new Vector2(Mathf.Max(rect.sizeDelta.x, 680f), Mathf.Max(rect.sizeDelta.y, 156f));
-                winSummaryText.fontSize = Mathf.Min(winSummaryText.fontSize, 20);
+                const int size = 64;
+                vignetteTexture = new Texture2D(size, size, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear };
+                Color[] px = new Color[size * size];
+                for (int y = 0; y < size; y++)
+                {
+                    float dy = (y / (float)(size - 1)) * 2f - 1f;
+                    for (int x = 0; x < size; x++)
+                    {
+                        float dx = (x / (float)(size - 1)) * 2f - 1f;
+                        float dist = Mathf.Sqrt(dx * dx + dy * dy);
+                        float alpha = Mathf.Clamp01((dist - 0.68f) / 0.72f);
+                        px[y * size + x] = new Color(1f, 1f, 1f, alpha);
+                    }
+                }
+                vignetteTexture.SetPixels(px);
+                vignetteTexture.Apply();
+                vignetteSprite = Sprite.Create(vignetteTexture, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), size);
             }
 
-            Transform mmFrame = transform.Find("MinimapFrame");
-            if (mmFrame != null && mmFrame.Find("RadarLabel") == null)
+            if (transform.Find("SubtleHudVignette") == null)
             {
-                GameObject lblObj = new GameObject("RadarLabel", typeof(RectTransform), typeof(TextMeshProUGUI));
-                lblObj.transform.SetParent(mmFrame, false);
-                RectTransform rect = lblObj.GetComponent<RectTransform>();
-                rect.anchorMin = new Vector2(0f, 1f);
-                rect.anchorMax = new Vector2(1f, 1f);
-                rect.pivot = new Vector2(0.5f, 0f);
-                rect.anchoredPosition = new Vector2(0f, 4f);
-                rect.sizeDelta = new Vector2(0f, 24f);
-                TextMeshProUGUI tmp = lblObj.GetComponent<TextMeshProUGUI>();
-                if (tmp.font == null && timerText != null) tmp.font = timerText.font;
-                tmp.text = "CITY RADAR";
-                tmp.fontSize = 16;
-                tmp.alignment = TextAlignmentOptions.Center;
-                tmp.color = new Color(1f, 0.86f, 0.22f, 1f);
+                GameObject vObj = new GameObject("SubtleHudVignette", typeof(RectTransform), typeof(Image));
+                vObj.transform.SetParent(transform, false);
+                vObj.transform.SetAsFirstSibling();
+                RectTransform rt = vObj.GetComponent<RectTransform>();
+                rt.anchorMin = Vector2.zero;
+                rt.anchorMax = Vector2.one;
+                rt.offsetMin = Vector2.zero;
+                rt.offsetMax = Vector2.zero;
+                Image img = vObj.GetComponent<Image>();
+                img.sprite = vignetteSprite;
+                img.color = new Color(0.03f, 0.05f, 0.10f, 0.24f);
+                img.raycastTarget = false;
             }
 
-            if (objectiveStatusText == null)
+            if (pursuitEdgeFlash == null)
             {
-                GameObject obj = new GameObject("ObjectiveStatusText", typeof(RectTransform), typeof(TextMeshProUGUI));
-                obj.transform.SetParent(transform, false);
-                RectTransform rect = obj.GetComponent<RectTransform>();
-                rect.anchorMin = new Vector2(0.5f, 1f);
-                rect.anchorMax = new Vector2(0.5f, 1f);
-                rect.pivot = new Vector2(0.5f, 1f);
-                rect.anchoredPosition = new Vector2(0f, -86f);
-                rect.sizeDelta = new Vector2(460f, 34f);
-                TextMeshProUGUI tmp = obj.GetComponent<TextMeshProUGUI>();
-                if (tmp.font == null && timerText != null) tmp.font = timerText.font;
-                tmp.fontSize = 22;
-                tmp.fontStyle = FontStyles.Bold;
-                tmp.alignment = TextAlignmentOptions.Center;
-                tmp.text = "";
-                objectiveStatusText = tmp;
-            }
-
-            if (patienceBarRoot == null)
-            {
-                patienceBarRoot = new GameObject("PatienceBarBg", typeof(RectTransform), typeof(Image));
-                patienceBarRoot.transform.SetParent(transform, false);
-                RectTransform bgRect = patienceBarRoot.GetComponent<RectTransform>();
-                bgRect.anchorMin = new Vector2(0.5f, 1f);
-                bgRect.anchorMax = new Vector2(0.5f, 1f);
-                bgRect.pivot = new Vector2(0.5f, 1f);
-                bgRect.anchoredPosition = new Vector2(0f, -124f);
-                bgRect.sizeDelta = new Vector2(320f, 14f);
-                Image bgImg = patienceBarRoot.GetComponent<Image>();
-                bgImg.color = new Color(0.08f, 0.10f, 0.14f, 0.85f);
-
-                GameObject fillObj = new GameObject("Fill", typeof(RectTransform), typeof(Image));
-                fillObj.transform.SetParent(patienceBarRoot.transform, false);
-                RectTransform fillRect = fillObj.GetComponent<RectTransform>();
-                fillRect.anchorMin = Vector2.zero;
-                fillRect.anchorMax = Vector2.one;
-                fillRect.offsetMin = new Vector2(2f, 2f);
-                fillRect.offsetMax = new Vector2(-2f, -2f);
-                patienceBarFill = fillObj.GetComponent<Image>();
-                patienceBarFill.color = new Color(0.22f, 0.90f, 1f, 1f);
-                patienceBarRoot.SetActive(false);
-            }
-
-            if (speedText == null)
-            {
-                GameObject obj = new GameObject("SpeedometerText", typeof(RectTransform), typeof(TextMeshProUGUI));
-                obj.transform.SetParent(transform, false);
-                RectTransform rect = obj.GetComponent<RectTransform>();
-                rect.anchorMin = new Vector2(0f, 0f);
-                rect.anchorMax = new Vector2(0f, 0f);
-                rect.pivot = new Vector2(0f, 0f);
-                rect.anchoredPosition = new Vector2(28f, 142f);
-                rect.sizeDelta = new Vector2(220f, 32f);
-                TextMeshProUGUI tmp = obj.GetComponent<TextMeshProUGUI>();
-                if (tmp.font == null && timerText != null) tmp.font = timerText.font;
-                tmp.fontSize = 22;
-                tmp.fontStyle = FontStyles.Bold;
-                tmp.alignment = TextAlignmentOptions.Left;
-                tmp.color = new Color(0.95f, 0.95f, 0.98f, 1f);
-                tmp.text = "0 KM/H";
-                speedText = tmp;
-            }
-
-            if (offscreenIndicatorRect == null)
-            {
-                GameObject obj = new GameObject("OffscreenObjectiveArrow", typeof(RectTransform), typeof(Image));
-                obj.transform.SetParent(transform, false);
-                offscreenIndicatorRect = obj.GetComponent<RectTransform>();
-                offscreenIndicatorRect.anchorMin = new Vector2(0.5f, 0.5f);
-                offscreenIndicatorRect.anchorMax = new Vector2(0.5f, 0.5f);
-                offscreenIndicatorRect.pivot = new Vector2(0.5f, 0.5f);
-                offscreenIndicatorRect.sizeDelta = new Vector2(42f, 42f);
-
-                edgeArrowSprite = BuildEdgeArrowSprite();
-                offscreenIndicatorImage = obj.GetComponent<Image>();
-                offscreenIndicatorImage.sprite = edgeArrowSprite;
-                offscreenIndicatorImage.raycastTarget = false;
-                obj.SetActive(false);
-            }
-
-            if (pursuitBadgeRoot == null)
-            {
-                pursuitBadgeRoot = new GameObject("PursuitBadge", typeof(RectTransform), typeof(Image));
-                pursuitBadgeRoot.transform.SetParent(transform, false);
-                RectTransform badgeRect = pursuitBadgeRoot.GetComponent<RectTransform>();
-                badgeRect.anchorMin = new Vector2(1f, 1f);
-                badgeRect.anchorMax = new Vector2(1f, 1f);
-                badgeRect.pivot = new Vector2(1f, 1f);
-                badgeRect.anchoredPosition = new Vector2(-28f, -118f);
-                badgeRect.sizeDelta = new Vector2(168f, 36f);
-                pursuitBadgeBg = pursuitBadgeRoot.GetComponent<Image>();
-                pursuitBadgeBg.color = new Color(0.12f, 0.18f, 0.24f, 0.86f);
-                pursuitBadgeBg.raycastTarget = false;
-
-                GameObject txtObj = new GameObject("Label", typeof(RectTransform), typeof(TextMeshProUGUI));
-                txtObj.transform.SetParent(pursuitBadgeRoot.transform, false);
-                RectTransform txtRect = txtObj.GetComponent<RectTransform>();
-                txtRect.anchorMin = Vector2.zero;
-                txtRect.anchorMax = Vector2.one;
-                txtRect.offsetMin = Vector2.zero;
-                txtRect.offsetMax = Vector2.zero;
-                pursuitBadgeText = txtObj.GetComponent<TextMeshProUGUI>();
-                if (pursuitBadgeText.font == null && timerText != null) pursuitBadgeText.font = timerText.font;
-                pursuitBadgeText.fontSize = 18;
-                pursuitBadgeText.fontStyle = FontStyles.Bold;
-                pursuitBadgeText.alignment = TextAlignmentOptions.Center;
-                pursuitBadgeText.color = new Color(0.55f, 0.92f, 0.65f, 1f);
-                pursuitBadgeText.text = "CLEAR";
-                pursuitBadgeText.raycastTarget = false;
-                pursuitBadgeRoot.SetActive(false);
-            }
-
-            if (hintBannerRoot == null)
-            {
-                hintBannerRoot = new GameObject("TraitHintBanner", typeof(RectTransform), typeof(Image));
-                hintBannerRoot.transform.SetParent(transform, false);
-                RectTransform hRt = hintBannerRoot.GetComponent<RectTransform>();
-                hRt.anchorMin = new Vector2(0.5f, 0f);
-                hRt.anchorMax = new Vector2(0.5f, 0f);
-                hRt.pivot = new Vector2(0.5f, 0f);
-                hRt.anchoredPosition = new Vector2(0f, 52f);
-                hRt.sizeDelta = new Vector2(820f, 46f);
-                Image hBg = hintBannerRoot.GetComponent<Image>();
-                hBg.color = new Color(0.06f, 0.09f, 0.16f, 0.94f);
-                hBg.raycastTarget = false;
-
-                GameObject htObj = new GameObject("HintText", typeof(RectTransform), typeof(TextMeshProUGUI));
-                htObj.transform.SetParent(hintBannerRoot.transform, false);
-                RectTransform htRt = htObj.GetComponent<RectTransform>();
-                htRt.anchorMin = Vector2.zero;
-                htRt.anchorMax = Vector2.one;
-                htRt.offsetMin = new Vector2(14f, 4f);
-                htRt.offsetMax = new Vector2(-14f, -4f);
-                hintBannerText = htObj.GetComponent<TextMeshProUGUI>();
-                if (hintBannerText.font == null && timerText != null) hintBannerText.font = timerText.font;
-                hintBannerText.fontSize = 19;
-                hintBannerText.fontStyle = FontStyles.Bold;
-                hintBannerText.alignment = TextAlignmentOptions.Center;
-                hintBannerText.color = new Color(1f, 0.90f, 0.30f, 1f);
-                hintBannerText.raycastTarget = false;
-                hintBannerRoot.SetActive(false);
-            }
-
-            if (transform.Find("ControlsLegendStrip") == null)
-            {
-                GameObject stripObj = new GameObject("ControlsLegendStrip", typeof(RectTransform), typeof(Image));
-                stripObj.transform.SetParent(transform, false);
-                RectTransform sRt = stripObj.GetComponent<RectTransform>();
-                sRt.anchorMin = new Vector2(0.5f, 0f);
-                sRt.anchorMax = new Vector2(0.5f, 0f);
-                sRt.pivot = new Vector2(0.5f, 0f);
-                sRt.anchoredPosition = new Vector2(0f, 10f);
-                sRt.sizeDelta = new Vector2(820f, 30f);
-                Image sBg = stripObj.GetComponent<Image>();
-                sBg.color = new Color(0.05f, 0.08f, 0.14f, 0.80f);
-                sBg.raycastTarget = false;
-
-                GameObject stObj = new GameObject("LegendText", typeof(RectTransform), typeof(TextMeshProUGUI));
-                stObj.transform.SetParent(stripObj.transform, false);
-                RectTransform stRt = stObj.GetComponent<RectTransform>();
-                stRt.anchorMin = Vector2.zero;
-                stRt.anchorMax = Vector2.one;
-                stRt.offsetMin = new Vector2(10f, 2f);
-                stRt.offsetMax = new Vector2(-10f, -2f);
-                TextMeshProUGUI sTmp = stObj.GetComponent<TextMeshProUGUI>();
-                if (sTmp.font == null && timerText != null) sTmp.font = timerText.font;
-                sTmp.text = "[WASD] Drive  |  [SHIFT] Nitro  |  [SPACE] Drift +$10  |  [H] Horn Scare  |  [ESC] Pause";
-                sTmp.fontSize = 15;
-                sTmp.fontStyle = FontStyles.Bold;
-                sTmp.alignment = TextAlignmentOptions.Center;
-                sTmp.color = new Color(0.86f, 0.92f, 0.98f, 0.95f);
-                sTmp.raycastTarget = false;
-            }
-
-            if (passengerCardRoot == null)
-            {
-                passengerCardRoot = new GameObject("LivePassengerCard", typeof(RectTransform), typeof(Image));
-                passengerCardRoot.transform.SetParent(transform, false);
-                RectTransform pcRt = passengerCardRoot.GetComponent<RectTransform>();
-                pcRt.anchorMin = new Vector2(0f, 1f);
-                pcRt.anchorMax = new Vector2(0f, 1f);
-                pcRt.pivot = new Vector2(0f, 1f);
-                pcRt.anchoredPosition = new Vector2(24f, -86f);
-                pcRt.sizeDelta = new Vector2(330f, 70f);
-                Image pcBg = passengerCardRoot.GetComponent<Image>();
-                pcBg.color = new Color(0.06f, 0.09f, 0.16f, 0.88f);
-                pcBg.raycastTarget = false;
-
-                GameObject accObj = new GameObject("AccentBar", typeof(RectTransform), typeof(Image));
-                accObj.transform.SetParent(passengerCardRoot.transform, false);
-                RectTransform aRt = accObj.GetComponent<RectTransform>();
-                aRt.anchorMin = new Vector2(0f, 0f);
-                aRt.anchorMax = new Vector2(0f, 1f);
-                aRt.pivot = new Vector2(0f, 0.5f);
-                aRt.anchoredPosition = Vector2.zero;
-                aRt.sizeDelta = new Vector2(8f, 0f);
-                passengerCardAccent = accObj.GetComponent<Image>();
-                passengerCardAccent.color = new Color(0.28f, 0.98f, 0.48f, 1f);
-                passengerCardAccent.raycastTarget = false;
-
-                GameObject tObj = new GameObject("CardTitle", typeof(RectTransform), typeof(TextMeshProUGUI));
-                tObj.transform.SetParent(passengerCardRoot.transform, false);
-                RectTransform tRt = tObj.GetComponent<RectTransform>();
-                tRt.anchorMin = new Vector2(0f, 0.5f);
-                tRt.anchorMax = new Vector2(1f, 1f);
-                tRt.offsetMin = new Vector2(18f, 0f);
-                tRt.offsetMax = new Vector2(-10f, -6f);
-                passengerCardTitle = tObj.GetComponent<TextMeshProUGUI>();
-                if (passengerCardTitle.font == null && timerText != null) passengerCardTitle.font = timerText.font;
-                passengerCardTitle.fontSize = 17;
-                passengerCardTitle.fontStyle = FontStyles.Bold;
-                passengerCardTitle.alignment = TextAlignmentOptions.Left;
-                passengerCardTitle.color = Color.white;
-                passengerCardTitle.raycastTarget = false;
-
-                GameObject subObj = new GameObject("CardSub", typeof(RectTransform), typeof(TextMeshProUGUI));
-                subObj.transform.SetParent(passengerCardRoot.transform, false);
-                RectTransform subRt = subObj.GetComponent<RectTransform>();
-                subRt.anchorMin = new Vector2(0f, 0f);
-                subRt.anchorMax = new Vector2(1f, 0.52f);
-                subRt.offsetMin = new Vector2(18f, 6f);
-                subRt.offsetMax = new Vector2(-10f, 0f);
-                passengerCardSub = subObj.GetComponent<TextMeshProUGUI>();
-                if (passengerCardSub.font == null && timerText != null) passengerCardSub.font = timerText.font;
-                passengerCardSub.fontSize = 14;
-                passengerCardSub.alignment = TextAlignmentOptions.Left;
-                passengerCardSub.color = new Color(0.84f, 0.90f, 0.98f, 1f);
-                passengerCardSub.raycastTarget = false;
-                passengerCardRoot.SetActive(false);
+                GameObject pObj = new GameObject("PursuitEdgeFlash", typeof(RectTransform), typeof(Image));
+                pObj.transform.SetParent(transform, false);
+                pObj.transform.SetSiblingIndex(1);
+                RectTransform rt = pObj.GetComponent<RectTransform>();
+                rt.anchorMin = Vector2.zero;
+                rt.anchorMax = Vector2.one;
+                rt.offsetMin = Vector2.zero;
+                rt.offsetMax = Vector2.zero;
+                pursuitEdgeFlash = pObj.GetComponent<Image>();
+                pursuitEdgeFlash.sprite = vignetteSprite;
+                pursuitEdgeFlash.color = Color.clear;
+                pursuitEdgeFlash.raycastTarget = false;
             }
         }
 
-        private void ShowLevelBriefingHint()
+        private void EnsureQuotaProgressBar()
+        {
+            if (quotaBarFill != null || fareText == null) return;
+            Transform parent = fareText.transform.parent != null ? fareText.transform.parent : transform;
+
+            GameObject bgObj = new GameObject("QuotaProgressBar", typeof(RectTransform), typeof(Image));
+            bgObj.transform.SetParent(parent, false);
+            RectTransform bgRt = bgObj.GetComponent<RectTransform>();
+            bgRt.anchorMin = new Vector2(1f, 1f);
+            bgRt.anchorMax = new Vector2(1f, 1f);
+            bgRt.pivot = new Vector2(1f, 1f);
+            bgRt.anchoredPosition = new Vector2(-100f, -52f);
+            bgRt.sizeDelta = new Vector2(220f, 8f);
+            Image bgImg = bgObj.GetComponent<Image>();
+            bgImg.color = new Color(0.10f, 0.14f, 0.22f, 0.90f);
+            bgImg.raycastTarget = false;
+
+            GameObject fillObj = new GameObject("Fill", typeof(RectTransform), typeof(Image));
+            fillObj.transform.SetParent(bgObj.transform, false);
+            RectTransform fRt = fillObj.GetComponent<RectTransform>();
+            fRt.anchorMin = Vector2.zero;
+            fRt.anchorMax = new Vector2(0f, 1f);
+            fRt.offsetMin = new Vector2(1f, 1f);
+            fRt.offsetMax = new Vector2(-1f, -1f);
+            quotaBarFill = fillObj.GetComponent<Image>();
+            quotaBarFill.color = new Color(0.24f, 0.88f, 0.52f, 1f);
+            quotaBarFill.raycastTarget = false;
+        }
+
+        private void EnsureArcadeCommsPassengerCard()
+        {
+            if (passengerCardRoot != null) return;
+
+            passengerCardRoot = new GameObject("LivePassengerCard", typeof(RectTransform), typeof(Image));
+            passengerCardRoot.transform.SetParent(transform, false);
+            passengerCardRect = passengerCardRoot.GetComponent<RectTransform>();
+            passengerCardRect.anchorMin = new Vector2(0f, 1f);
+            passengerCardRect.anchorMax = new Vector2(0f, 1f);
+            passengerCardRect.pivot = new Vector2(0f, 1f);
+            passengerCardRect.anchoredPosition = passengerCardBasePos;
+            passengerCardRect.sizeDelta = new Vector2(390f, 86f);
+            passengerCardBg = passengerCardRoot.GetComponent<Image>();
+            passengerCardBg.color = new Color(0.06f, 0.09f, 0.16f, 0.90f);
+            passengerCardBg.raycastTarget = false;
+
+            // Left accent stripe
+            GameObject accObj = new GameObject("AccentBar", typeof(RectTransform), typeof(Image));
+            accObj.transform.SetParent(passengerCardRoot.transform, false);
+            RectTransform aRt = accObj.GetComponent<RectTransform>();
+            aRt.anchorMin = new Vector2(0f, 0f);
+            aRt.anchorMax = new Vector2(0f, 1f);
+            aRt.pivot = new Vector2(0f, 0.5f);
+            aRt.sizeDelta = new Vector2(7f, 0f);
+            passengerCardAccent = accObj.GetComponent<Image>();
+            passengerCardAccent.raycastTarget = false;
+
+            // 56x56 Portrait Image
+            GameObject portObj = new GameObject("Portrait", typeof(RectTransform), typeof(Image));
+            portObj.transform.SetParent(passengerCardRoot.transform, false);
+            RectTransform pRt = portObj.GetComponent<RectTransform>();
+            pRt.anchorMin = new Vector2(0f, 0.5f);
+            pRt.anchorMax = new Vector2(0f, 0.5f);
+            pRt.pivot = new Vector2(0f, 0.5f);
+            pRt.anchoredPosition = new Vector2(16f, 3f);
+            pRt.sizeDelta = new Vector2(56f, 56f);
+            passengerCardPortrait = portObj.GetComponent<Image>();
+            passengerCardPortrait.preserveAspect = true;
+            passengerCardPortrait.raycastTarget = false;
+
+            // Title & live timer line
+            passengerCardTitle = CreateHudText(passengerCardRoot.transform, "CardTitle", "", 18, FontStyles.Bold, Color.white,
+                TextAlignmentOptions.Left, new Vector2(0f, 0.55f), new Vector2(1f, 1f), new Vector2(82f, 0f), new Vector2(-10f, -6f));
+
+            // Reactive 1-line dialogue / rule
+            passengerCardSub = CreateHudText(passengerCardRoot.transform, "CardSub", "", 14, FontStyles.Normal, new Color(0.86f, 0.92f, 0.98f, 1f),
+                TextAlignmentOptions.Left, new Vector2(0f, 0.14f), new Vector2(1f, 0.56f), new Vector2(82f, 2f), new Vector2(-10f, 0f));
+
+            // Docked Patience / Boarding fill bar along bottom of card
+            GameObject barBg = new GameObject("CardProgressBg", typeof(RectTransform), typeof(Image));
+            barBg.transform.SetParent(passengerCardRoot.transform, false);
+            RectTransform bRt = barBg.GetComponent<RectTransform>();
+            bRt.anchorMin = new Vector2(0f, 0f);
+            bRt.anchorMax = new Vector2(1f, 0f);
+            bRt.pivot = new Vector2(0.5f, 0f);
+            bRt.anchoredPosition = Vector2.zero;
+            bRt.sizeDelta = new Vector2(0f, 8f);
+            Image bImg = barBg.GetComponent<Image>();
+            bImg.color = new Color(0.12f, 0.16f, 0.24f, 0.95f);
+            bImg.raycastTarget = false;
+
+            GameObject barFill = new GameObject("Fill", typeof(RectTransform), typeof(Image));
+            barFill.transform.SetParent(barBg.transform, false);
+            RectTransform bfRt = barFill.GetComponent<RectTransform>();
+            bfRt.anchorMin = Vector2.zero;
+            bfRt.anchorMax = new Vector2(0f, 1f);
+            bfRt.offsetMin = Vector2.zero;
+            bfRt.offsetMax = Vector2.zero;
+            cardProgressFill = barFill.GetComponent<Image>();
+            cardProgressFill.color = new Color(0.24f, 0.92f, 1f, 1f);
+            cardProgressFill.raycastTarget = false;
+
+            passengerCardRoot.SetActive(false);
+        }
+
+        private void EnsureSpeedometer()
+        {
+            if (speedText != null) return;
+            GameObject obj = new GameObject("SpeedometerText", typeof(RectTransform), typeof(TextMeshProUGUI));
+            obj.transform.SetParent(transform, false);
+            RectTransform rect = obj.GetComponent<RectTransform>();
+            rect.anchorMin = new Vector2(0f, 0f);
+            rect.anchorMax = new Vector2(0f, 0f);
+            rect.pivot = new Vector2(0f, 0f);
+            rect.anchoredPosition = new Vector2(28f, 144f);
+            rect.sizeDelta = new Vector2(280f, 34f);
+            TextMeshProUGUI tmp = obj.GetComponent<TextMeshProUGUI>();
+            if (tmp.font == null && timerText != null) tmp.font = timerText.font;
+            tmp.fontSize = 22;
+            tmp.fontStyle = FontStyles.Bold;
+            tmp.alignment = TextAlignmentOptions.Left;
+            tmp.color = new Color(0.95f, 0.95f, 0.98f, 1f);
+            tmp.text = "0 KM/H";
+            tmp.raycastTarget = false;
+            speedText = tmp;
+        }
+
+        private void EnsureOffscreenArrow()
+        {
+            if (offscreenIndicatorRect != null) return;
+            GameObject obj = new GameObject("OffscreenObjectiveArrow", typeof(RectTransform), typeof(Image));
+            obj.transform.SetParent(transform, false);
+            offscreenIndicatorRect = obj.GetComponent<RectTransform>();
+            offscreenIndicatorRect.anchorMin = new Vector2(0.5f, 0.5f);
+            offscreenIndicatorRect.anchorMax = new Vector2(0.5f, 0.5f);
+            offscreenIndicatorRect.pivot = new Vector2(0.5f, 0.5f);
+            offscreenIndicatorRect.sizeDelta = new Vector2(42f, 42f);
+
+            edgeArrowSprite = BuildEdgeArrowSprite();
+            offscreenIndicatorImage = obj.GetComponent<Image>();
+            offscreenIndicatorImage.sprite = edgeArrowSprite;
+            offscreenIndicatorImage.raycastTarget = false;
+            obj.SetActive(false);
+        }
+
+        private void EnsurePursuitBadge()
+        {
+            if (pursuitBadgeRoot != null) return;
+            pursuitBadgeRoot = new GameObject("PursuitBadge", typeof(RectTransform), typeof(Image));
+            pursuitBadgeRoot.transform.SetParent(transform, false);
+            RectTransform badgeRect = pursuitBadgeRoot.GetComponent<RectTransform>();
+            badgeRect.anchorMin = new Vector2(1f, 1f);
+            badgeRect.anchorMax = new Vector2(1f, 1f);
+            badgeRect.pivot = new Vector2(1f, 1f);
+            badgeRect.anchoredPosition = new Vector2(-24f, -108f);
+            badgeRect.sizeDelta = new Vector2(180f, 38f);
+            pursuitBadgeBg = pursuitBadgeRoot.GetComponent<Image>();
+            pursuitBadgeBg.color = new Color(0.75f, 0.12f, 0.14f, 0.92f);
+            pursuitBadgeBg.raycastTarget = false;
+
+            pursuitBadgeText = CreateHudText(pursuitBadgeRoot.transform, "Label", "", 18, FontStyles.Bold, Color.white,
+                TextAlignmentOptions.Center, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            pursuitBadgeRoot.SetActive(false);
+        }
+
+        private void EnsureHintBanner()
+        {
+            if (hintBannerRoot != null) return;
+            hintBannerRoot = new GameObject("TraitHintBanner", typeof(RectTransform), typeof(Image));
+            hintBannerRoot.transform.SetParent(transform, false);
+            RectTransform hRt = hintBannerRoot.GetComponent<RectTransform>();
+            hRt.anchorMin = new Vector2(0.5f, 0f);
+            hRt.anchorMax = new Vector2(0.5f, 0f);
+            hRt.pivot = new Vector2(0.5f, 0f);
+            hRt.anchoredPosition = new Vector2(0f, 52f);
+            hRt.sizeDelta = new Vector2(840f, 46f);
+            Image hBg = hintBannerRoot.GetComponent<Image>();
+            hBg.color = new Color(0.06f, 0.09f, 0.16f, 0.94f);
+            hBg.raycastTarget = false;
+
+            hintBannerText = CreateHudText(hintBannerRoot.transform, "HintText", "", 19, FontStyles.Bold, new Color(1f, 0.90f, 0.30f, 1f),
+                TextAlignmentOptions.Center, Vector2.zero, Vector2.one, new Vector2(14f, 4f), new Vector2(-14f, -4f));
+            hintBannerRoot.SetActive(false);
+        }
+
+        private void EnsureControlsLegendStrip()
+        {
+            if (transform.Find("ControlsLegendStrip") != null) return;
+            GameObject stripObj = new GameObject("ControlsLegendStrip", typeof(RectTransform), typeof(Image), typeof(CanvasGroup));
+            stripObj.transform.SetParent(transform, false);
+            RectTransform sRt = stripObj.GetComponent<RectTransform>();
+            sRt.anchorMin = new Vector2(0.5f, 0f);
+            sRt.anchorMax = new Vector2(0.5f, 0f);
+            sRt.pivot = new Vector2(0.5f, 0f);
+            sRt.anchoredPosition = new Vector2(0f, 10f);
+            sRt.sizeDelta = new Vector2(820f, 30f);
+            Image sBg = stripObj.GetComponent<Image>();
+            sBg.color = new Color(0.05f, 0.08f, 0.14f, 0.80f);
+            sBg.raycastTarget = false;
+
+            controlsStripGroup = stripObj.GetComponent<CanvasGroup>();
+            controlsStripGroup.alpha = 1f;
+            controlsStripGroup.blocksRaycasts = false;
+
+            CreateHudText(stripObj.transform, "LegendText",
+                "[WASD] Drive  |  [SHIFT] Nitro  |  [SPACE] Drift +$10  |  [H] Horn Scare  |  [ESC] Pause",
+                15, FontStyles.Bold, new Color(0.86f, 0.92f, 0.98f, 0.95f),
+                TextAlignmentOptions.Center, Vector2.zero, Vector2.one, new Vector2(10f, 2f), new Vector2(-10f, -2f));
+        }
+
+        private IEnumerator ShowLevelTitleCardRoutine()
         {
             int lvl = GetCurrentLevelNumber();
-            if (lvl == 1)
+            int quota = GameManager.Instance != null ? GameManager.Instance.TargetFareQuota : (lvl == 3 ? 1000 : (lvl == 2 ? 700 : 450));
+            string subtitle = lvl == 1 ? "MORNING SUBURBS" : (lvl == 2 ? "DOWNTOWN RUSH" : "NIGHT DISTRICT");
+
+            GameObject card = new GameObject("LevelTitleCard", typeof(RectTransform), typeof(Image), typeof(CanvasGroup));
+            card.transform.SetParent(transform, false);
+            RectTransform rt = card.GetComponent<RectTransform>();
+            rt.anchorMin = new Vector2(0.5f, 0.5f);
+            rt.anchorMax = new Vector2(0.5f, 0.5f);
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.sizeDelta = new Vector2(580f, 128f);
+            rt.anchoredPosition = new Vector2(0f, 180f);
+
+            Image bg = card.GetComponent<Image>();
+            bg.color = new Color(0.06f, 0.09f, 0.16f, 0.92f);
+            bg.raycastTarget = false;
+            CanvasGroup cg = card.GetComponent<CanvasGroup>();
+            cg.alpha = 0f;
+            cg.blocksRaycasts = false;
+
+            CreateHudText(card.transform, "Title", $"LEVEL {lvl} — {subtitle}", 32, FontStyles.Bold, new Color(1f, 0.86f, 0.22f, 1f),
+                TextAlignmentOptions.Center, new Vector2(0f, 0.45f), new Vector2(1f, 1f), new Vector2(12f, 0f), new Vector2(-12f, -10f));
+            CreateHudText(card.transform, "Quota", $"QUOTA: ${quota}   •   PUSH FOR 2★ / 3★", 20, FontStyles.Bold, Color.white,
+                TextAlignmentOptions.Center, new Vector2(0f, 0f), new Vector2(1f, 0.48f), new Vector2(12f, 10f), new Vector2(-12f, 0f));
+
+            // Slide in (0.3s), hold (1.4s), fade out (0.35s) = ~2.05s crisp title card
+            float t = 0f;
+            while (t < 0.30f && card != null)
             {
-                ShowTransientHint("LEVEL 1: MORNING SUBURBS — Watch for [SAFE] Grandma (+$45 smooth bonus) & [H] Horn Scare!", 5.2f);
+                t += Time.unscaledDeltaTime;
+                float p = Mathf.Clamp01(t / 0.30f);
+                cg.alpha = p;
+                rt.anchoredPosition = new Vector2(0f, Mathf.Lerp(175f, 130f, p));
+                yield return null;
             }
-            else if (lvl == 2)
+            yield return new WaitForSecondsRealtime(1.40f);
+            t = 0f;
+            while (t < 0.35f && card != null)
             {
-                ShowTransientHint("LEVEL 2: DOWNTOWN RUSH — [VIP] Rush & [HOT] Getaway fares! Honk [H] to clear crosswalks.", 5.2f);
+                t += Time.unscaledDeltaTime;
+                cg.alpha = 1f - Mathf.Clamp01(t / 0.35f);
+                yield return null;
             }
-            else
+            if (card != null) Destroy(card);
+        }
+
+        private void EnsurePauseUtilityButtons()
+        {
+            if (pausePanel == null) return;
+            if (pausePanel.transform.Find("PauseControlsBtn") == null)
             {
-                ShowTransientHint("LEVEL 3: NIGHT DISTRICT — Smart police, heavy traffic & high-stakes [HOT] Getaway chases!", 5.2f);
+                CreateSimpleButton(pausePanel.transform, "PauseControlsBtn", "Controls", new Vector2(-72f, -184f), new Vector2(128f, 44f),
+                    new Color(0.18f, 0.28f, 0.42f, 1f), TogglePauseControlsModal);
+            }
+            if (pausePanel.transform.Find("PauseAudioBtn") == null)
+            {
+                CreateSimpleButton(pausePanel.transform, "PauseAudioBtn", "Audio", new Vector2(72f, -184f), new Vector2(128f, 44f),
+                    new Color(0.18f, 0.28f, 0.42f, 1f), TogglePauseAudioModal);
             }
         }
 
-        private void UpdatePassengerCard()
+        private void TogglePauseControlsModal()
         {
-            if (passengerCardRoot == null || passengerCardTitle == null || passengerCardSub == null) return;
-            if (passengerManager == null) passengerManager = UnityCompat.FindFirst<PassengerManager>();
-            if (passengerManager == null || passengerManager.ActiveTarget == null)
+            AudioManager.Instance?.PlayButtonClick();
+            if (pauseAudioModal != null) pauseAudioModal.SetActive(false);
+            if (pauseControlsModal == null)
             {
-                if (passengerCardRoot.activeSelf) passengerCardRoot.SetActive(false);
-                return;
+                pauseControlsModal = CreatePauseModalBase("PauseControlsModal", "CONTROLS & TIPS", new Vector2(620f, 410f));
+                Transform panel = pauseControlsModal.transform.Find("Panel");
+                string body =
+                    "W / S  or  Up / Down    —    Accelerate / Brake & Reverse\n" +
+                    "A / D  or  Left / Right  —    Steer\n" +
+                    "Shift                            —    Nitro Boost\n" +
+                    "Space                          —    Handbrake Drift (+$10 Clean Drift)\n" +
+                    "H                                —    Horn Scare (clears crosswalks)\n" +
+                    "Enter                           —    Cash Out (once Quota is met)\n\n" +
+                    "Grandma: stay under safe speed for +$45 bonus\n" +
+                    "Getaway: evade police to drop-off for $180 (1s catch = Busted!)";
+                TMP_Text t = CreateHudText(panel, "Body", body, 18, FontStyles.Normal, new Color(0.92f, 0.95f, 1f, 1f),
+                    TextAlignmentOptions.Left, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+                t.rectTransform.sizeDelta = new Vector2(560f, 255f);
+                t.lineSpacing = 9f;
+                CreateSimpleButton(panel, "CloseModalControls", "Close", new Vector2(0f, -162f), new Vector2(160f, 42f),
+                    new Color(0.24f, 0.34f, 0.48f, 1f), () => { AudioManager.Instance?.PlayButtonClick(); pauseControlsModal.SetActive(false); });
             }
+            pauseControlsModal.SetActive(!pauseControlsModal.activeSelf);
+        }
 
-            if (!passengerCardRoot.activeSelf) passengerCardRoot.SetActive(true);
-            PassengerTrait trait = passengerManager.CurrentTrait;
-            string badge = PassengerManager.GetTraitBadge(trait);
-            Color accent = passengerManager.GetActiveZoneColor();
-            if (passengerCardAccent != null) passengerCardAccent.color = accent;
-            passengerCardTitle.color = accent;
-
-            string stateLabel = passengerManager.HasPassenger ? "ONBOARD" : "WAITING";
-            switch (trait)
+        private void TogglePauseAudioModal()
+        {
+            AudioManager.Instance?.PlayButtonClick();
+            if (pauseControlsModal != null) pauseControlsModal.SetActive(false);
+            if (pauseAudioModal == null)
             {
-                case PassengerTrait.NervousGrandma:
-                    passengerCardTitle.text = $"{stateLabel}: {badge} GRANDMA";
-                    int safeKmh = Mathf.RoundToInt(passengerManager.GrandmaSafeSpeedLimit * 12f);
-                    passengerCardSub.text = passengerManager.HasPassenger
-                        ? (passengerManager.IsGrandmaSmoothIntact ? $"Under {safeKmh} KM/H -> +$45 Bonus ON" : "Smooth bonus lost — finish drop-off")
-                        : $"Gentle ride (<{safeKmh} KM/H) -> +$45!";
-                    break;
-                case PassengerTrait.ThrillVip:
-                    passengerCardTitle.text = $"{stateLabel}: {badge} RUSH VIP";
-                    passengerCardSub.text = passengerManager.HasPassenger
-                        ? $"$120 base  |  Stunts: ${passengerManager.FareStuntCashEarned}/${passengerManager.MaxStuntCashPerFare}"
-                        : "Short timer, $120 base + stunt tips!";
-                    break;
-                case PassengerTrait.GetawaySuspect:
-                    passengerCardTitle.text = $"{stateLabel}: {badge} GETAWAY";
-                    passengerCardSub.text = passengerManager.HasPassenger
-                        ? "Evade police! 1s catch = -$60 BUSTED"
-                        : "$180 payout — triggers police chase!";
-                    break;
-                default:
-                    passengerCardTitle.text = $"{stateLabel}: {badge} COMMUTER";
-                    passengerCardSub.text = passengerManager.HasPassenger
-                        ? $"$75 base  |  Stunts: ${passengerManager.FareStuntCashEarned}/${passengerManager.MaxStuntCashPerFare}"
-                        : "Stop in green zone to board ($75)";
-                    break;
+                pauseAudioModal = CreatePauseModalBase("PauseAudioModal", "AUDIO SETTINGS", new Vector2(500f, 320f));
+                Transform panel = pauseAudioModal.transform.Find("Panel");
+                AudioManager am = AudioManager.Instance;
+                pauseMasterSlider = CreatePauseVolumeRow(panel, "Master", 50f, am != null ? am.MasterVolume : 1f, out pauseMasterVal,
+                    v => { AudioManager.Instance?.SetMasterVolume(v); RefreshPauseAudioLabels(); });
+                pauseMusicSlider = CreatePauseVolumeRow(panel, "Music", -5f, am != null ? am.MusicVolume : 1f, out pauseMusicVal,
+                    v => { AudioManager.Instance?.SetMusicVolume(v); RefreshPauseAudioLabels(); });
+                pauseSfxSlider = CreatePauseVolumeRow(panel, "SFX", -60f, am != null ? am.SfxVolume : 1f, out pauseSfxVal,
+                    v => { AudioManager.Instance?.SetSfxVolume(v); RefreshPauseAudioLabels(); });
+                CreateSimpleButton(panel, "CloseModalAudio", "Close", new Vector2(0f, -120f), new Vector2(160f, 42f),
+                    new Color(0.24f, 0.34f, 0.48f, 1f), () => { AudioManager.Instance?.PlayButtonClick(); pauseAudioModal.SetActive(false); });
             }
+            bool show = !pauseAudioModal.activeSelf;
+            pauseAudioModal.SetActive(show);
+            if (show && AudioManager.Instance != null)
+            {
+                pauseMasterSlider.SetValueWithoutNotify(AudioManager.Instance.MasterVolume);
+                pauseMusicSlider.SetValueWithoutNotify(AudioManager.Instance.MusicVolume);
+                pauseSfxSlider.SetValueWithoutNotify(AudioManager.Instance.SfxVolume);
+                RefreshPauseAudioLabels();
+            }
+        }
+
+        private void RefreshPauseAudioLabels()
+        {
+            if (pauseMasterVal != null && pauseMasterSlider != null) pauseMasterVal.text = $"{Mathf.RoundToInt(pauseMasterSlider.value * 100f)}%";
+            if (pauseMusicVal != null && pauseMusicSlider != null) pauseMusicVal.text = $"{Mathf.RoundToInt(pauseMusicSlider.value * 100f)}%";
+            if (pauseSfxVal != null && pauseSfxSlider != null) pauseSfxVal.text = $"{Mathf.RoundToInt(pauseSfxSlider.value * 100f)}%";
+        }
+
+        private GameObject CreatePauseModalBase(string modalName, string title, Vector2 size)
+        {
+            GameObject backdrop = new GameObject(modalName, typeof(RectTransform), typeof(Image));
+            backdrop.transform.SetParent(pausePanel.transform, false);
+            RectTransform bRt = backdrop.GetComponent<RectTransform>();
+            bRt.anchorMin = Vector2.zero;
+            bRt.anchorMax = Vector2.one;
+            bRt.offsetMin = Vector2.zero;
+            bRt.offsetMax = Vector2.zero;
+            backdrop.GetComponent<Image>().color = new Color(0.02f, 0.04f, 0.08f, 0.80f);
+
+            GameObject panel = new GameObject("Panel", typeof(RectTransform), typeof(Image));
+            panel.transform.SetParent(backdrop.transform, false);
+            RectTransform pRt = panel.GetComponent<RectTransform>();
+            pRt.anchorMin = new Vector2(0.5f, 0.5f);
+            pRt.anchorMax = new Vector2(0.5f, 0.5f);
+            pRt.sizeDelta = size;
+            panel.GetComponent<Image>().color = new Color(0.08f, 0.12f, 0.19f, 0.98f);
+
+            TMP_Text header = CreateHudText(panel.transform, "Title", title, 26, FontStyles.Bold, new Color(1f, 0.86f, 0.22f, 1f),
+                TextAlignmentOptions.Center, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(16f, -54f), new Vector2(-16f, -14f));
+            header.raycastTarget = false;
+            backdrop.SetActive(false);
+            return backdrop;
+        }
+
+        private Slider CreatePauseVolumeRow(Transform panel, string label, float yOffset, float initial, out TMP_Text valText,
+            UnityEngine.Events.UnityAction<float> onChanged)
+        {
+            TMP_Text lbl = CreateHudText(panel, $"{label}Lbl", label, 19, FontStyles.Bold, Color.white, TextAlignmentOptions.Left,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+            lbl.rectTransform.anchoredPosition = new Vector2(-170f, yOffset);
+            lbl.rectTransform.sizeDelta = new Vector2(100f, 30f);
+
+            GameObject sObj = new GameObject($"{label}Slider", typeof(RectTransform), typeof(Slider));
+            sObj.transform.SetParent(panel, false);
+            RectTransform sRt = sObj.GetComponent<RectTransform>();
+            sRt.anchorMin = new Vector2(0.5f, 0.5f);
+            sRt.anchorMax = new Vector2(0.5f, 0.5f);
+            sRt.anchoredPosition = new Vector2(12f, yOffset);
+            sRt.sizeDelta = new Vector2(220f, 22f);
+
+            GameObject bg = new GameObject("Background", typeof(RectTransform), typeof(Image));
+            bg.transform.SetParent(sObj.transform, false);
+            RectTransform bgRt = bg.GetComponent<RectTransform>();
+            bgRt.anchorMin = new Vector2(0f, 0.25f);
+            bgRt.anchorMax = new Vector2(1f, 0.75f);
+            bgRt.offsetMin = Vector2.zero;
+            bgRt.offsetMax = Vector2.zero;
+            bg.GetComponent<Image>().color = new Color(0.18f, 0.24f, 0.34f, 1f);
+
+            GameObject fa = new GameObject("Fill Area", typeof(RectTransform));
+            fa.transform.SetParent(sObj.transform, false);
+            RectTransform faRt = fa.GetComponent<RectTransform>();
+            faRt.anchorMin = new Vector2(0f, 0.25f);
+            faRt.anchorMax = new Vector2(1f, 0.75f);
+            faRt.offsetMin = Vector2.zero;
+            faRt.offsetMax = Vector2.zero;
+
+            GameObject fill = new GameObject("Fill", typeof(RectTransform), typeof(Image));
+            fill.transform.SetParent(fa.transform, false);
+            RectTransform fRt = fill.GetComponent<RectTransform>();
+            fRt.offsetMin = Vector2.zero;
+            fRt.offsetMax = Vector2.zero;
+            fill.GetComponent<Image>().color = new Color(0.24f, 0.80f, 0.96f, 1f);
+
+            GameObject ha = new GameObject("Handle Slide Area", typeof(RectTransform));
+            ha.transform.SetParent(sObj.transform, false);
+            RectTransform haRt = ha.GetComponent<RectTransform>();
+            haRt.anchorMin = Vector2.zero;
+            haRt.anchorMax = Vector2.one;
+            haRt.offsetMin = Vector2.zero;
+            haRt.offsetMax = Vector2.zero;
+
+            GameObject handle = new GameObject("Handle", typeof(RectTransform), typeof(Image));
+            handle.transform.SetParent(ha.transform, false);
+            RectTransform hRt = handle.GetComponent<RectTransform>();
+            hRt.sizeDelta = new Vector2(18f, 24f);
+            Image hImg = handle.GetComponent<Image>();
+            hImg.color = new Color(1f, 0.88f, 0.25f, 1f);
+
+            Slider slider = sObj.GetComponent<Slider>();
+            slider.minValue = 0f;
+            slider.maxValue = 1f;
+            slider.fillRect = fRt;
+            slider.handleRect = hRt;
+            slider.targetGraphic = hImg;
+            slider.SetValueWithoutNotify(initial);
+            slider.onValueChanged.AddListener(onChanged);
+
+            valText = CreateHudText(panel, $"{label}Val", $"{Mathf.RoundToInt(initial * 100f)}%", 18, FontStyles.Bold,
+                new Color(0.85f, 0.92f, 1f, 1f), TextAlignmentOptions.Right, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+            valText.rectTransform.anchoredPosition = new Vector2(170f, yOffset);
+            valText.rectTransform.sizeDelta = new Vector2(68f, 28f);
+            return slider;
+        }
+
+        private Button CreateSimpleButton(Transform parent, string name, string label, Vector2 pos, Vector2 size, Color bgColor, UnityEngine.Events.UnityAction onClick)
+        {
+            GameObject btnObj = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button));
+            btnObj.transform.SetParent(parent, false);
+            RectTransform rt = btnObj.GetComponent<RectTransform>();
+            rt.anchorMin = new Vector2(0.5f, 0.5f);
+            rt.anchorMax = new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = pos;
+            rt.sizeDelta = size;
+            btnObj.GetComponent<Image>().color = bgColor;
+            Button btn = btnObj.GetComponent<Button>();
+            btn.onClick.AddListener(onClick);
+            CreateHudText(btnObj.transform, "Label", label, 18, FontStyles.Bold, Color.white, TextAlignmentOptions.Center, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            return btn;
+        }
+
+        private TMP_Text CreateHudText(Transform parent, string objName, string text, float size, FontStyles style, Color color,
+            TextAlignmentOptions align, Vector2 aMin, Vector2 aMax, Vector2 offMin, Vector2 offMax)
+        {
+            GameObject obj = new GameObject(objName, typeof(RectTransform), typeof(TextMeshProUGUI));
+            obj.transform.SetParent(parent, false);
+            RectTransform rt = obj.GetComponent<RectTransform>();
+            rt.anchorMin = aMin;
+            rt.anchorMax = aMax;
+            rt.offsetMin = offMin;
+            rt.offsetMax = offMax;
+            TextMeshProUGUI tmp = obj.GetComponent<TextMeshProUGUI>();
+            if (tmp.font == null && timerText != null) tmp.font = timerText.font;
+            tmp.text = text;
+            tmp.fontSize = size;
+            tmp.fontStyle = style;
+            tmp.alignment = align;
+            tmp.color = color;
+            tmp.raycastTarget = false;
+            return tmp;
+        }
+
+        private void HandleQuotaReached()
+        {
+            if (fareText != null) fareText.color = new Color(1f, 0.86f, 0.22f, 1f);
+            if (quotaBarFill != null) quotaBarFill.color = new Color(1f, 0.86f, 0.22f, 1f);
+            AudioManager.Instance?.PlayStunt(1.25f);
+            ShowTransientHint("QUOTA MET! Press [ENTER] to Cash Out — or keep driving for 2★ / 3★!", 7.5f);
         }
 
         private void HandleTraitHint(string message)
@@ -548,7 +811,7 @@ namespace TaxiRush2D
                 if (shownGetawayHint) return;
                 shownGetawayHint = true;
             }
-            ShowTransientHint(message, message.Contains("STUNT") || message.Contains("NEAR") || message.Contains("DRIFT") ? 2.4f : 4.5f);
+            ShowTransientHint(message, 4.5f);
         }
 
         public void ShowTransientHint(string message, float duration = 4.5f)
@@ -567,152 +830,96 @@ namespace TaxiRush2D
             }
         }
 
-        private void EnsureSubtleVignette()
+        private void UpdatePassengerCard()
         {
-            if (transform.Find("SubtleHudVignette") != null) return;
-            const int size = 64;
-            vignetteTexture = new Texture2D(size, size, TextureFormat.RGBA32, false)
-            {
-                filterMode = FilterMode.Bilinear
-            };
-            Color[] px = new Color[size * size];
-            for (int y = 0; y < size; y++)
-            {
-                float dy = (y / (float)(size - 1)) * 2f - 1f;
-                for (int x = 0; x < size; x++)
-                {
-                    float dx = (x / (float)(size - 1)) * 2f - 1f;
-                    float dist = Mathf.Sqrt(dx * dx + dy * dy);
-                    // Projector-safe subtle edge darkening only (0 in center, max 0.24 at far corners)
-                    float alpha = Mathf.Clamp01((dist - 0.72f) / 0.70f) * 0.24f;
-                    px[y * size + x] = new Color(0.03f, 0.05f, 0.10f, alpha);
-                }
-            }
-            vignetteTexture.SetPixels(px);
-            vignetteTexture.Apply();
-            vignetteSprite = Sprite.Create(vignetteTexture, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), size);
-
-            GameObject vObj = new GameObject("SubtleHudVignette", typeof(RectTransform), typeof(Image));
-            vObj.transform.SetParent(transform, false);
-            vObj.transform.SetAsFirstSibling();
-            RectTransform rt = vObj.GetComponent<RectTransform>();
-            rt.anchorMin = Vector2.zero;
-            rt.anchorMax = Vector2.one;
-            rt.offsetMin = Vector2.zero;
-            rt.offsetMax = Vector2.zero;
-            Image img = vObj.GetComponent<Image>();
-            img.sprite = vignetteSprite;
-            img.raycastTarget = false;
-        }
-
-        private Sprite BuildEdgeArrowSprite()
-        {
-            const int size = 32;
-            edgeArrowTexture = new Texture2D(size, size, TextureFormat.RGBA32, false);
-            edgeArrowTexture.filterMode = FilterMode.Bilinear;
-            Color[] pixels = new Color[size * size];
-            for (int y = 0; y < size; y++)
-            {
-                float ny = y / (float)(size - 1);
-                float halfWidth = (1f - ny) * 0.44f;
-                for (int x = 0; x < size; x++)
-                {
-                    float nx = Mathf.Abs((x / (float)(size - 1)) - 0.5f);
-                    pixels[y * size + x] = nx <= halfWidth && ny >= 0.08f
-                        ? Color.white
-                        : Color.clear;
-                }
-            }
-            edgeArrowTexture.SetPixels(pixels);
-            edgeArrowTexture.Apply();
-            return Sprite.Create(edgeArrowTexture, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 32f);
-        }
-
-        private void UpdateObjectiveStatus()
-        {
-            if (objectiveStatusText == null) return;
+            if (passengerCardRoot == null || passengerCardTitle == null || passengerCardSub == null) return;
             if (passengerManager == null) passengerManager = UnityCompat.FindFirst<PassengerManager>();
             if (passengerManager == null || passengerManager.ActiveTarget == null)
             {
-                objectiveStatusText.text = "";
-                if (patienceBarRoot != null) patienceBarRoot.SetActive(false);
+                if (passengerCardRoot.activeSelf) passengerCardRoot.SetActive(false);
                 return;
             }
 
-            if (passengerManager.HasPassenger)
+            if (!passengerCardRoot.activeSelf) passengerCardRoot.SetActive(true);
+            PassengerTrait trait = passengerManager.CurrentTrait;
+            if (trait != lastPortraitTrait && passengerCardPortrait != null)
             {
-                int sec = Mathf.CeilToInt(passengerManager.DeliveryTimeRemaining);
-                PassengerTrait trait = passengerManager.CurrentTrait;
-                string badge = PassengerManager.GetTraitBadge(trait);
-                switch (trait)
-                {
-                    case PassengerTrait.NervousGrandma:
-                        string bonusTag = passengerManager.IsGrandmaSmoothIntact ? "SMOOTH BONUS ON" : "DRIVE CAREFULLY";
-                        objectiveStatusText.text = $"{badge} GRANDMA DROP-OFF ({sec}s) — {bonusTag}";
-                        objectiveStatusText.color = new Color(0.84f, 0.68f, 1f, 1f);
-                        break;
-                    case PassengerTrait.ThrillVip:
-                        objectiveStatusText.text = $"{badge} VIP DROP-OFF AT GOLD BAY ({sec}s)";
-                        objectiveStatusText.color = new Color(1f, 0.86f, 0.20f, 1f);
-                        break;
-                    case PassengerTrait.GetawaySuspect:
-                        objectiveStatusText.text = $"{badge} EVADE POLICE TO RED BAY ({sec}s)";
-                        objectiveStatusText.color = new Color(1f, 0.34f, 0.38f, 1f);
-                        break;
-                    default:
-                        objectiveStatusText.text = $"{badge} DROP OFF AT CYAN BAY ({sec}s)";
-                        objectiveStatusText.color = new Color(0.22f, 0.92f, 1f, 1f);
-                        break;
-                }
+                lastPortraitTrait = trait;
+                passengerCardPortrait.sprite = ProceduralUiSprites.GetPortraitSprite(trait);
+            }
 
-                if (patienceBarRoot != null && patienceBarFill != null)
+            Color accent = passengerManager.GetActiveZoneColor();
+            bool panicking = passengerManager.IsGrandmaPanicking;
+            if (panicking)
+            {
+                accent = new Color(1f, 0.45f, 0.16f, 1f);
+                if (passengerCardRect != null)
                 {
-                    patienceBarRoot.SetActive(true);
-                    float norm = passengerManager.DeliveryPatienceNormalized;
-                    patienceBarFill.rectTransform.anchorMax = new Vector2(Mathf.Clamp01(norm), 1f);
-                    patienceBarFill.color = norm <= 0.25f
-                        ? new Color(0.96f, 0.24f, 0.24f, 1f)
-                        : (norm <= 0.55f ? new Color(0.98f, 0.78f, 0.18f, 1f) : new Color(0.22f, 0.92f, 0.45f, 1f));
+                    float shakeX = Mathf.Sin(Time.unscaledTime * 52f) * 4.5f;
+                    passengerCardRect.anchoredPosition = passengerCardBasePos + new Vector2(shakeX, 0f);
                 }
             }
-            else
+            else if (passengerCardRect != null)
             {
-                float bp = passengerManager.BoardingProgress;
-                if (bp > 0.01f)
+                passengerCardRect.anchoredPosition = passengerCardBasePos;
+            }
+
+            if (passengerCardAccent != null) passengerCardAccent.color = accent;
+            if (passengerCardBg != null)
+            {
+                passengerCardBg.color = panicking
+                    ? new Color(0.28f, 0.10f, 0.06f, 0.94f)
+                    : new Color(0.06f, 0.09f, 0.16f, 0.90f);
+            }
+            passengerCardTitle.color = accent;
+
+            bool onboard = passengerManager.HasPassenger;
+            int sec = Mathf.CeilToInt(passengerManager.DeliveryTimeRemaining);
+            float bp = passengerManager.BoardingProgress;
+
+            switch (trait)
+            {
+                case PassengerTrait.NervousGrandma:
+                    passengerCardTitle.text = onboard ? $"GRANDMA  •  {sec}s" : "WAITING: GRANDMA";
+                    int safeKmh = Mathf.RoundToInt(passengerManager.GrandmaSafeSpeedLimit * 12f);
+                    if (panicking) passengerCardSub.text = "TOO FAST! MY HEART!";
+                    else if (onboard) passengerCardSub.text = passengerManager.IsGrandmaSmoothIntact ? $"Under {safeKmh} KM/H -> +$45 Calm Bonus" : "Smooth bonus lost — drop off safely";
+                    else passengerCardSub.text = bp > 0.01f ? $"Boarding... {Mathf.RoundToInt(bp * 100f)}%" : $"Gentle ride (<{safeKmh} KM/H) -> +$45";
+                    break;
+                case PassengerTrait.ThrillVip:
+                    passengerCardTitle.text = onboard ? $"RUSH VIP  •  {sec}s" : "WAITING: RUSH VIP";
+                    passengerCardSub.text = onboard
+                        ? $"2x Stunts! (${passengerManager.FareStuntCashEarned}/${passengerManager.MaxStuntCashPerFare}) • Keep moving!"
+                        : (bp > 0.01f ? $"Boarding... {Mathf.RoundToInt(bp * 100f)}%" : "$120 base + 2x stunt tips (short timer)");
+                    break;
+                case PassengerTrait.GetawaySuspect:
+                    passengerCardTitle.text = onboard ? $"GETAWAY  •  {sec}s" : "WAITING: GETAWAY";
+                    passengerCardSub.text = onboard
+                        ? (passengerManager.IsGetawayProtected ? "HEAD START! Lose the cops!" : "Evade police! 1s catch = -$60 Busted")
+                        : (bp > 0.01f ? $"Boarding... {Mathf.RoundToInt(bp * 100f)}%" : "$180 payout — triggers police chase!");
+                    break;
+                default:
+                    passengerCardTitle.text = onboard ? $"COMMUTER  •  {sec}s" : "WAITING: COMMUTER";
+                    passengerCardSub.text = onboard
+                        ? $"Drop at Cyan Bay  •  Stunts ${passengerManager.FareStuntCashEarned}/${passengerManager.MaxStuntCashPerFare}"
+                        : (bp > 0.01f ? $"Boarding... {Mathf.RoundToInt(bp * 100f)}%" : "Stop in green zone to board ($75)");
+                    break;
+            }
+
+            if (cardProgressFill != null)
+            {
+                if (onboard)
                 {
-                    objectiveStatusText.text = $"BOARDING PASSENGER... {Mathf.RoundToInt(bp * 100f)}%";
-                    objectiveStatusText.color = new Color(1f, 0.92f, 0.22f, 1f);
-                    if (patienceBarRoot != null && patienceBarFill != null)
-                    {
-                        patienceBarRoot.SetActive(true);
-                        patienceBarFill.rectTransform.anchorMax = new Vector2(Mathf.Clamp01(bp), 1f);
-                        patienceBarFill.color = new Color(0.28f, 0.98f, 0.48f, 1f);
-                    }
+                    float norm = passengerManager.DeliveryPatienceNormalized;
+                    cardProgressFill.rectTransform.anchorMax = new Vector2(Mathf.Clamp01(norm), 1f);
+                    cardProgressFill.color = norm <= 0.25f
+                        ? new Color(0.96f, 0.24f, 0.24f, 1f)
+                        : (norm <= 0.55f ? new Color(0.98f, 0.78f, 0.18f, 1f) : accent);
                 }
                 else
                 {
-                    PassengerTrait trait = passengerManager.CurrentTrait;
-                    string badge = PassengerManager.GetTraitBadge(trait);
-                    switch (trait)
-                    {
-                        case PassengerTrait.NervousGrandma:
-                            objectiveStatusText.text = $"{badge} GRANDMA WAITING (STOP IN LAVENDER ZONE)";
-                            objectiveStatusText.color = new Color(0.84f, 0.68f, 1f, 1f);
-                            break;
-                        case PassengerTrait.ThrillVip:
-                            objectiveStatusText.text = $"{badge} VIP PASSENGER! (STOP IN GOLD ZONE)";
-                            objectiveStatusText.color = new Color(1f, 0.86f, 0.20f, 1f);
-                            break;
-                        case PassengerTrait.GetawaySuspect:
-                            objectiveStatusText.text = $"{badge} GETAWAY SUSPECT! (STOP IN RED ZONE)";
-                            objectiveStatusText.color = new Color(1f, 0.34f, 0.38f, 1f);
-                            break;
-                        default:
-                            objectiveStatusText.text = $"{badge} PICK UP PASSENGER (STOP IN GREEN ZONE)";
-                            objectiveStatusText.color = new Color(0.28f, 0.98f, 0.48f, 1f);
-                            break;
-                    }
-                    if (patienceBarRoot != null) patienceBarRoot.SetActive(false);
+                    cardProgressFill.rectTransform.anchorMax = new Vector2(Mathf.Clamp01(bp), 1f);
+                    cardProgressFill.color = new Color(0.28f, 0.98f, 0.48f, 1f);
                 }
             }
         }
@@ -792,15 +999,6 @@ namespace TaxiRush2D
             }
 
             int wanted = GameManager.Instance != null ? GameManager.Instance.WantedLevel : 0;
-            if (cachedPatrols == null || cachedPatrols.Length == 0)
-            {
-                if (wanted <= 0)
-                {
-                    if (pursuitBadgeRoot.activeSelf) pursuitBadgeRoot.SetActive(false);
-                    return;
-                }
-            }
-
             bool anyChasing = false;
             bool anySpotted = false;
             Vector2 playerPos = boundTaxi != null ? (Vector2)boundTaxi.transform.position : Vector2.zero;
@@ -825,27 +1023,65 @@ namespace TaxiRush2D
                 }
             }
 
+            // Phase 3.2: Pulsing red/blue screen-edge flash while actively pursued
+            if (pursuitEdgeFlash != null)
+            {
+                if (anyChasing && Time.timeScale > 0f)
+                {
+                    bool redPhase = Mathf.Sin(Time.unscaledTime * 11f) >= 0f;
+                    float a = 0.24f + 0.14f * Mathf.Abs(Mathf.Sin(Time.unscaledTime * 11f));
+                    pursuitEdgeFlash.color = redPhase
+                        ? new Color(1f, 0.10f, 0.14f, a)
+                        : new Color(0.14f, 0.45f, 1f, a);
+                }
+                else
+                {
+                    pursuitEdgeFlash.color = Color.clear;
+                }
+            }
+
+            // Phase 3.1: Hide PursuitBadge completely when CLEAR
+            if (!anyChasing && !anySpotted && wanted <= 0)
+            {
+                if (pursuitBadgeRoot.activeSelf) pursuitBadgeRoot.SetActive(false);
+                return;
+            }
+
             pursuitBadgeRoot.SetActive(true);
             if (anyChasing || wanted > 0)
             {
                 float pulse = 0.72f + 0.28f * Mathf.Sin(Time.unscaledTime * 14f);
                 pursuitBadgeBg.color = new Color(0.75f * pulse, 0.12f, 0.14f, 0.92f);
                 pursuitBadgeText.color = Color.white;
-                string stars = wanted > 0 ? " " + new string('*', wanted) : "";
+                string stars = wanted > 0 ? " " + new string('★', wanted) : "";
                 pursuitBadgeText.text = (anyChasing ? "PURSUIT!" : "WANTED") + stars;
             }
-            else if (anySpotted)
+            else
             {
                 pursuitBadgeBg.color = new Color(0.68f, 0.45f, 0.08f, 0.88f);
                 pursuitBadgeText.color = new Color(1f, 0.92f, 0.45f, 1f);
                 pursuitBadgeText.text = "SPOTTED";
             }
-            else
+        }
+
+        private Sprite BuildEdgeArrowSprite()
+        {
+            const int size = 32;
+            edgeArrowTexture = new Texture2D(size, size, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear };
+            Color[] pixels = new Color[size * size];
+            for (int y = 0; y < size; y++)
             {
-                pursuitBadgeBg.color = new Color(0.10f, 0.22f, 0.16f, 0.80f);
-                pursuitBadgeText.color = new Color(0.45f, 0.95f, 0.62f, 1f);
-                pursuitBadgeText.text = "CLEAR";
+                float ny = y / (float)(size - 1);
+                float halfWidth = (1f - ny) * 0.44f;
+                for (int x = 0; x < size; x++)
+                {
+                    float nx = Mathf.Abs((x / (float)(size - 1)) - 0.5f);
+                    pixels[y * size + x] = nx <= halfWidth && ny >= 0.08f ? Color.white : Color.clear;
+                }
             }
+            edgeArrowTexture.SetPixels(pixels);
+            edgeArrowTexture.Apply();
+            return Sprite.Create(edgeArrowTexture, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 32f);
         }
 
         private void OnDestroy()
@@ -865,10 +1101,12 @@ namespace TaxiRush2D
                 GameManager.Instance.OnTimerUpdated += UpdateTimer;
                 GameManager.Instance.OnFareUpdated += UpdateFare;
                 GameManager.Instance.OnComboUpdated += UpdateCombo;
+                GameManager.Instance.OnQuotaReached += HandleQuotaReached;
                 GameManager.Instance.OnLevelWon += ShowWinScreen;
                 GameManager.Instance.OnLevelLost += ShowGameOverScreen;
 
                 UpdateTimer(GameManager.Instance.TimeRemaining);
+                UpdateFare(GameManager.Instance.CurrentFare, GameManager.Instance.TargetFareQuota);
                 UpdateCombo(GameManager.Instance.ComboMultiplier);
             }
 
@@ -894,24 +1132,14 @@ namespace TaxiRush2D
                 GameManager.Instance.OnTimerUpdated -= UpdateTimer;
                 GameManager.Instance.OnFareUpdated -= UpdateFare;
                 GameManager.Instance.OnComboUpdated -= UpdateCombo;
+                GameManager.Instance.OnQuotaReached -= HandleQuotaReached;
                 GameManager.Instance.OnLevelWon -= ShowWinScreen;
                 GameManager.Instance.OnLevelLost -= ShowGameOverScreen;
             }
 
-            if (boundCarHealth != null)
-            {
-                boundCarHealth.OnHealthChanged -= UpdateHealth;
-            }
-
-            if (boundTaxi != null)
-            {
-                boundTaxi.OnNitroChanged -= UpdateNitro;
-            }
-
-            if (passengerManager != null)
-            {
-                passengerManager.OnTraitHintTriggered -= HandleTraitHint;
-            }
+            if (boundCarHealth != null) boundCarHealth.OnHealthChanged -= UpdateHealth;
+            if (boundTaxi != null) boundTaxi.OnNitroChanged -= UpdateNitro;
+            if (passengerManager != null) passengerManager.OnTraitHintTriggered -= HandleTraitHint;
         }
 
         public void SetLevelTitle(string title)
@@ -923,9 +1151,7 @@ namespace TaxiRush2D
         {
             if (timerText == null) return;
             int clamped = Mathf.Max(0, Mathf.CeilToInt(secondsRemaining));
-            int mins = clamped / 60;
-            int secs = clamped % 60;
-            timerText.text = $"{mins:00}:{secs:00}";
+            timerText.text = $"{clamped / 60:00}:{clamped % 60:00}";
             timerText.color = clamped > 0 && clamped <= lowTimeWarningSeconds
                 ? new Color(1f, 0.28f, 0.28f, 1f)
                 : Color.white;
@@ -938,6 +1164,15 @@ namespace TaxiRush2D
             if (fareText != null)
             {
                 fareText.text = $"${currentFare} / ${targetQuota}";
+            }
+            if (quotaBarFill != null && targetQuota > 0)
+            {
+                float ratio = Mathf.Clamp01(currentFare / (float)targetQuota);
+                quotaBarFill.rectTransform.anchorMax = new Vector2(ratio, 1f);
+                if (currentFare >= targetQuota)
+                {
+                    quotaBarFill.color = new Color(1f, 0.86f, 0.22f, 1f);
+                }
             }
         }
 
@@ -978,6 +1213,11 @@ namespace TaxiRush2D
 
         public void SetPausePanelVisible(bool visible)
         {
+            if (!visible)
+            {
+                if (pauseAudioModal != null) pauseAudioModal.SetActive(false);
+                if (pauseControlsModal != null) pauseControlsModal.SetActive(false);
+            }
             if (pausePanel != null) pausePanel.SetActive(visible);
         }
 
@@ -992,9 +1232,89 @@ namespace TaxiRush2D
                 ? saveMgr.RecordLevelWin(levelNum, lastFare, lastQuota)
                 : 1;
 
+            BuildOrUpdateCityGazetteWinCard(levelNum, stars);
+            AudioManager.Instance?.PlayCash(3);
+            if (winPanel != null) winPanel.SetActive(true);
+            StartCoroutine(AnimateWinStarsRoutine(stars));
+        }
+
+        private void BuildOrUpdateCityGazetteWinCard(int levelNum, int stars)
+        {
+            if (winPanel == null) return;
+
+            // Hide legacy HeaderText & shift buttons down slightly so Gazette card fits cleanly at 720p & 1080p
+            Transform oldHeader = winPanel.transform.Find("HeaderText");
+            if (oldHeader != null) oldHeader.gameObject.SetActive(false);
+            ShiftButtonY(winPanel.transform, "NextLevelButton", -120f);
+            ShiftButtonY(winPanel.transform, "ReplayButton", -186f);
+            ShiftButtonY(winPanel.transform, "MainMenuButton", -252f);
+
+            Transform existing = winPanel.transform.Find("CityGazetteCard");
+            GameObject cardObj;
+            if (existing != null)
+            {
+                cardObj = existing.gameObject;
+            }
+            else
+            {
+                cardObj = new GameObject("CityGazetteCard", typeof(RectTransform), typeof(Image));
+                cardObj.transform.SetParent(winPanel.transform, false);
+                RectTransform cRt = cardObj.GetComponent<RectTransform>();
+                cRt.anchorMin = new Vector2(0.5f, 0.5f);
+                cRt.anchorMax = new Vector2(0.5f, 0.5f);
+                cRt.anchoredPosition = new Vector2(0f, 118f);
+                cRt.sizeDelta = new Vector2(680f, 340f);
+                cardObj.GetComponent<Image>().color = new Color(0.08f, 0.11f, 0.18f, 0.96f);
+
+                // Cream/Gold Masthead Strip
+                GameObject mast = new GameObject("Masthead", typeof(RectTransform), typeof(Image));
+                mast.transform.SetParent(cardObj.transform, false);
+                RectTransform mRt = mast.GetComponent<RectTransform>();
+                mRt.anchorMin = new Vector2(0f, 1f);
+                mRt.anchorMax = new Vector2(1f, 1f);
+                mRt.pivot = new Vector2(0.5f, 1f);
+                mRt.sizeDelta = new Vector2(0f, 44f);
+                mast.GetComponent<Image>().color = new Color(0.96f, 0.88f, 0.64f, 1f);
+                CreateHudText(mast.transform, "MastText", "THE DAILY CABBY  —  SHIFT EDITION", 20, FontStyles.Bold,
+                    new Color(0.08f, 0.10f, 0.14f, 1f), TextAlignmentOptions.Center, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+
+                // 3 Visual Star Icons row
+                winStarImages = new Image[3];
+                for (int i = 0; i < 3; i++)
+                {
+                    GameObject sObj = new GameObject($"Star_{i}", typeof(RectTransform), typeof(Image));
+                    sObj.transform.SetParent(cardObj.transform, false);
+                    RectTransform sRt = sObj.GetComponent<RectTransform>();
+                    sRt.anchorMin = new Vector2(0.5f, 1f);
+                    sRt.anchorMax = new Vector2(0.5f, 1f);
+                    sRt.anchoredPosition = new Vector2((i - 1) * 66f, -138f);
+                    sRt.sizeDelta = new Vector2(52f, 52f);
+                    winStarImages[i] = sObj.GetComponent<Image>();
+                    winStarImages[i].sprite = ProceduralUiSprites.GetStarSprite(false);
+                }
+
+                // Reuse or create winSummaryText inside the card
+                if (winSummaryText != null)
+                {
+                    winSummaryText.transform.SetParent(cardObj.transform, false);
+                }
+                else
+                {
+                    winSummaryText = CreateHudText(cardObj.transform, "WinSummaryText", "", 19, FontStyles.Normal, Color.white,
+                        TextAlignmentOptions.Center, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+                }
+            }
+
             if (winSummaryText != null)
             {
-                string starDisplay = new string('*', stars) + new string('-', Mathf.Max(0, 3 - stars));
+                RectTransform sRt = winSummaryText.rectTransform;
+                sRt.anchorMin = new Vector2(0f, 0f);
+                sRt.anchorMax = new Vector2(1f, 1f);
+                sRt.offsetMin = new Vector2(20f, 14f);
+                sRt.offsetMax = new Vector2(-20f, -50f);
+                winSummaryText.fontSize = 19;
+                winSummaryText.alignment = TextAlignmentOptions.Top;
+
                 int bestFare = SaveManager.Instance != null ? SaveManager.Instance.GetBestFare(levelNum) : lastFare;
                 GameManager gm = GameManager.Instance;
                 int rem = gm != null ? Mathf.Max(0, Mathf.CeilToInt(gm.TimeRemaining)) : 0;
@@ -1004,21 +1324,53 @@ namespace TaxiRush2D
                 int penalties = gm != null ? gm.TotalPenalties : 0;
                 int dmg = gm != null ? Mathf.RoundToInt(gm.DamageTaken) : 0;
                 string starHint = stars >= 3
-                    ? "MAX STARS!"
-                    : (stars == 2 ? $"3* at ${Mathf.CeilToInt(lastQuota * 1.5f)}" : $"2* at ${Mathf.CeilToInt(lastQuota * 1.25f)}");
+                    ? "MAX 3 STARS!"
+                    : (stars == 2 ? $"3★ at ${Mathf.CeilToInt(lastQuota * 1.5f)}" : $"2★ at ${Mathf.CeilToInt(lastQuota * 1.25f)}");
 
                 string headline = BuildShiftWinHeadline(gm, stars);
-                string stuntPart = stunts > 0 ? $"  |  Stunts: +${stunts}" : "";
-
                 winSummaryText.text =
-                    $"<color=#FFDB38><b>\"{headline}\"</b></color>\n" +
-                    $"Fare: ${lastFare} / ${lastQuota}  (Best: ${bestFare})\n" +
-                    $"Base: ${baseFares}  |  Tips: +${tips}{stuntPart}  |  Penalties: -${penalties}\n" +
-                    $"Damage: {dmg} HP  |  Time Left: {rem / 60:00}:{rem % 60:00}  |  Stars: {starDisplay} ({starHint})";
+                    $"<size=23><color=#FFDB38><b>\"{headline}\"</b></color></size>\n\n\n\n" +
+                    $"<b>Total Fare: ${lastFare} / ${lastQuota}</b>   (Best: ${bestFare}  •  {starHint})\n" +
+                    $"Base Fares: ${baseFares}   |   Combo Tips: +${tips}   |   Stunts: +${stunts}\n" +
+                    $"Penalties: -${penalties}   |   Damage: {dmg} HP   |   Time Left: {rem / 60:00}:{rem % 60:00}";
+            }
+        }
+
+        private IEnumerator AnimateWinStarsRoutine(int earnedStars)
+        {
+            if (winStarImages == null) yield break;
+            for (int i = 0; i < winStarImages.Length; i++)
+            {
+                if (winStarImages[i] == null) continue;
+                winStarImages[i].sprite = ProceduralUiSprites.GetStarSprite(false);
+                winStarImages[i].transform.localScale = Vector3.one * 0.85f;
             }
 
-            AudioManager.Instance?.PlayCash();
-            if (winPanel != null) winPanel.SetActive(true);
+            for (int i = 0; i < Mathf.Min(earnedStars, winStarImages.Length); i++)
+            {
+                yield return new WaitForSecondsRealtime(0.18f);
+                if (winStarImages[i] == null) continue;
+                winStarImages[i].sprite = ProceduralUiSprites.GetStarSprite(true);
+                AudioManager.Instance?.PlayStunt(1.0f + i * 0.14f);
+
+                float t = 0f;
+                while (t < 0.16f && winStarImages[i] != null)
+                {
+                    t += Time.unscaledDeltaTime;
+                    float p = Mathf.Clamp01(t / 0.16f);
+                    float s = p < 0.5f ? Mathf.Lerp(0.6f, 1.3f, p * 2f) : Mathf.Lerp(1.3f, 1.0f, (p - 0.5f) * 2f);
+                    winStarImages[i].transform.localScale = Vector3.one * s;
+                    yield return null;
+                }
+            }
+        }
+
+        private static void ShiftButtonY(Transform parent, string childName, float newY)
+        {
+            Transform child = parent.Find(childName);
+            if (child == null) return;
+            RectTransform rt = child.GetComponent<RectTransform>();
+            if (rt != null) rt.anchoredPosition = new Vector2(rt.anchoredPosition.x, newY);
         }
 
         private static string BuildShiftWinHeadline(GameManager gm, int stars)
@@ -1060,20 +1412,74 @@ namespace TaxiRush2D
         {
             Time.timeScale = 0f;
             SceneFlowManager.UpdateCursorState(true);
+
+            if (gameOverPanel != null)
+            {
+                Transform oldHeader = gameOverPanel.transform.Find("HeaderText");
+                if (oldHeader != null) oldHeader.gameObject.SetActive(false);
+                ShiftButtonY(gameOverPanel.transform, "RetryButton", -125f);
+                ShiftButtonY(gameOverPanel.transform, "MainMenuButton", -192f);
+
+                Transform existingCard = gameOverPanel.transform.Find("GameOverGazetteCard");
+                GameObject cardObj;
+                if (existingCard != null)
+                {
+                    cardObj = existingCard.gameObject;
+                }
+                else
+                {
+                    cardObj = new GameObject("GameOverGazetteCard", typeof(RectTransform), typeof(Image));
+                    cardObj.transform.SetParent(gameOverPanel.transform, false);
+                    RectTransform cRt = cardObj.GetComponent<RectTransform>();
+                    cRt.anchorMin = new Vector2(0.5f, 0.5f);
+                    cRt.anchorMax = new Vector2(0.5f, 0.5f);
+                    cRt.anchoredPosition = new Vector2(0f, 88f);
+                    cRt.sizeDelta = new Vector2(660f, 270f);
+                    cardObj.GetComponent<Image>().color = new Color(0.12f, 0.08f, 0.11f, 0.96f);
+
+                    GameObject mast = new GameObject("Masthead", typeof(RectTransform), typeof(Image));
+                    mast.transform.SetParent(cardObj.transform, false);
+                    RectTransform mRt = mast.GetComponent<RectTransform>();
+                    mRt.anchorMin = new Vector2(0f, 1f);
+                    mRt.anchorMax = new Vector2(1f, 1f);
+                    mRt.pivot = new Vector2(0.5f, 1f);
+                    mRt.sizeDelta = new Vector2(0f, 42f);
+                    mast.GetComponent<Image>().color = new Color(0.92f, 0.28f, 0.28f, 1f);
+                    CreateHudText(mast.transform, "MastText", "THE DAILY CABBY  —  SHIFT TERMINATED", 20, FontStyles.Bold,
+                        Color.white, TextAlignmentOptions.Center, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+
+                    if (gameOverReasonText != null)
+                    {
+                        gameOverReasonText.transform.SetParent(cardObj.transform, false);
+                    }
+                }
+            }
+
             if (gameOverReasonText != null)
             {
+                RectTransform rRt = gameOverReasonText.rectTransform;
+                rRt.anchorMin = Vector2.zero;
+                rRt.anchorMax = Vector2.one;
+                rRt.offsetMin = new Vector2(20f, 16f);
+                rRt.offsetMax = new Vector2(-20f, -54f);
+                gameOverReasonText.fontSize = 19;
+                gameOverReasonText.alignment = TextAlignmentOptions.Center;
+
                 GameManager gm = GameManager.Instance;
                 int baseFares = gm != null ? gm.BaseFares : lastFare;
                 int tips = gm != null ? gm.TotalTips : 0;
+                int stunts = gm != null ? gm.StuntEarnings : 0;
                 int penalties = gm != null ? gm.TotalPenalties : 0;
                 int dmg = gm != null ? Mathf.RoundToInt(gm.DamageTaken) : 0;
                 string headline = BuildGameOverHeadline(gm, reason);
+
                 gameOverReasonText.text =
-                    $"<color=#FFDB38><b>\"{headline}\"</b></color>\n" +
+                    $"<size=22><color=#FFDB38><b>\"{headline}\"</b></color></size>\n\n" +
                     $"{reason}\n" +
-                    $"Fare: ${lastFare} / ${lastQuota}  (Base: ${baseFares} | Tips: +${tips})\n" +
+                    $"Fare: ${lastFare} / ${lastQuota}  (Base: ${baseFares} | Tips: +${tips} | Stunts: +${stunts})\n" +
                     $"Penalties: -${penalties}  |  Damage: {dmg} HP";
             }
+
             if (gameOverPanel != null) gameOverPanel.SetActive(true);
         }
     }

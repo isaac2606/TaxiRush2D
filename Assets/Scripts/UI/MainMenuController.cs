@@ -38,6 +38,15 @@ namespace TaxiRush2D
             "Level 3: Night District"
         };
 
+        private static readonly string[] LevelSpecialties =
+        {
+            "Wide Suburbs • Smooth Rides",
+            "Tight Blocks • Crosswalks & VIPs",
+            "Night Streets • Police & Getaways"
+        };
+
+        private Image[][] levelStarIcons;
+
         private void Start()
         {
             Time.timeScale = 1f;
@@ -163,16 +172,76 @@ namespace TaxiRush2D
                 if (i < levelStatusTexts.Length && levelStatusTexts[i] != null)
                 {
                     string title = i < LevelNames.Length ? LevelNames[i] : $"Level {levelNum}";
+                    string specialty = i < LevelSpecialties.Length ? LevelSpecialties[i] : "";
                     if (!unlocked)
                     {
-                        levelStatusTexts[i].text = $"{title}\n[LOCKED]";
+                        levelStatusTexts[i].text = $"{title}\n<size=78%><color=#9AA8BC>{specialty}  •  [LOCKED]</color></size>";
                     }
                     else
                     {
-                        string stars = new string('*', bestStars) + new string('-', Mathf.Max(0, 3 - bestStars));
-                        levelStatusTexts[i].text = $"{title}\nBest: ${bestFare}  |  Stars: {stars}";
+                        levelStatusTexts[i].text = $"{title}\n<size=78%><color=#CBD8EA>{specialty}  •  Best: ${bestFare}</color></size>";
                     }
                 }
+
+                if (i < levelButtons.Length && levelButtons[i] != null)
+                {
+                    EnsureAndUpdateLevelStarIcons(i, levelButtons[i].transform, unlocked ? bestStars : 0, unlocked);
+                }
+            }
+        }
+
+        private void EnsureAndUpdateLevelStarIcons(int index, Transform buttonTransform, int earnedStars, bool unlocked)
+        {
+            if (levelStarIcons == null || levelStarIcons.Length != levelButtons.Length)
+            {
+                levelStarIcons = new Image[levelButtons.Length][];
+            }
+
+            if (levelStarIcons[index] == null)
+            {
+                levelStarIcons[index] = new Image[3];
+                Transform row = buttonTransform.Find("StarIconsRow");
+                GameObject rowObj;
+                if (row != null)
+                {
+                    rowObj = row.gameObject;
+                }
+                else
+                {
+                    rowObj = new GameObject("StarIconsRow", typeof(RectTransform));
+                    rowObj.transform.SetParent(buttonTransform, false);
+                    RectTransform rRt = rowObj.GetComponent<RectTransform>();
+                    rRt.anchorMin = new Vector2(1f, 0.5f);
+                    rRt.anchorMax = new Vector2(1f, 0.5f);
+                    rRt.pivot = new Vector2(1f, 0.5f);
+                    rRt.anchoredPosition = new Vector2(-14f, 0f);
+                    rRt.sizeDelta = new Vector2(90f, 28f);
+                }
+
+                for (int s = 0; s < 3; s++)
+                {
+                    Transform existing = rowObj.transform.Find($"Star_{s}");
+                    GameObject sObj = existing != null
+                        ? existing.gameObject
+                        : new GameObject($"Star_{s}", typeof(RectTransform), typeof(Image));
+                    sObj.transform.SetParent(rowObj.transform, false);
+                    RectTransform sRt = sObj.GetComponent<RectTransform>();
+                    sRt.anchorMin = new Vector2(0f, 0.5f);
+                    sRt.anchorMax = new Vector2(0f, 0.5f);
+                    sRt.pivot = new Vector2(0.5f, 0.5f);
+                    sRt.anchoredPosition = new Vector2(15f + s * 30f, 0f);
+                    sRt.sizeDelta = new Vector2(24f, 24f);
+                    Image img = sObj.GetComponent<Image>();
+                    img.raycastTarget = false;
+                    levelStarIcons[index][s] = img;
+                }
+            }
+
+            for (int s = 0; s < 3; s++)
+            {
+                if (levelStarIcons[index][s] == null) continue;
+                levelStarIcons[index][s].gameObject.SetActive(unlocked);
+                levelStarIcons[index][s].sprite = ProceduralUiSprites.GetStarSprite(s < earnedStars);
             }
         }
 
@@ -459,10 +528,12 @@ namespace TaxiRush2D
                 "A / D  or  Left / Right  —    Steer\n" +
                 "Shift                            —    Nitro Boost\n" +
                 "Space                          —    Handbrake Drift (+$10 Clean Drift)\n" +
-                "H                                —    Horn Scare (clears crossing pedestrians!)\n" +
+                "H                                —    Horn Scare (clears crosswalks!)\n" +
+                "Enter                           —    Cash Out (once Quota is met)\n" +
                 "Esc                              —    Pause / Resume   |   F9 — Unlock All\n\n" +
-                "[SAFE] Grandma: stay under safe speed on speedometer for +$45 Bonus\n" +
-                "[HOT] Getaway: evade police to drop-off for $180 (don't get cornered!)";
+                "Grandma: stay under safe speed on speedometer for +$45 Bonus\n" +
+                "Rush VIP: 2x Stunt tips — keep moving so they don't get bored!\n" +
+                "Getaway: evade police to drop-off for $180 (1s catch = Busted!)";
 
             TMP_Text bodyTxt = CreateLabel(panel, body, 18, FontStyles.Normal, new Color(0.92f, 0.95f, 1f, 1f),
                 TextAlignmentOptions.Left, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f));

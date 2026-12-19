@@ -44,6 +44,7 @@ namespace TaxiRush2D
 
         public bool IsChasing { get; private set; }
         public bool CanChase => allowChase;
+        public float BustProgressNormalized => Mathf.Clamp01(bustContactTimer / 1.0f);
 
         private int currentWaypointIndex;
         private Rigidbody2D rb;
@@ -144,7 +145,7 @@ namespace TaxiRush2D
             lightObj.transform.localScale = new Vector3(2.4f, 2.4f, 1f);
             sirenLightRenderer = lightObj.AddComponent<SpriteRenderer>();
             sirenLightRenderer.sprite = sirenLightSprite;
-            sirenLightRenderer.sortingOrder = 8;
+            sirenLightRenderer.sortingOrder = 9;
 
             // Rear brake lights
             leftBrakeLight = CreateBrakeLight("PatrolBrake_L", new Vector3(-0.30f, -0.84f, 0f));
@@ -400,7 +401,9 @@ namespace TaxiRush2D
                 destination = Time.time < forcedWantedUntil || outOfSightTimer < 0.35f
                     ? targetPos
                     : lastKnownPlayerPos;
-                baseSpeed = Time.time < forcedWantedUntil ? chaseSpeed * 1.12f : chaseSpeed;
+                bool isNightScene = SceneManager.GetActiveScene().name.Contains("Level3") || SceneManager.GetActiveScene().name.Contains("Night");
+                float forcedMinSpeed = isNightScene ? 10.2f : 9.6f;
+                baseSpeed = Time.time < forcedWantedUntil ? Mathf.Max(chaseSpeed * 1.12f, forcedMinSpeed) : chaseSpeed;
             }
             else if (patrolWaypoints != null && patrolWaypoints.Length > 0)
             {

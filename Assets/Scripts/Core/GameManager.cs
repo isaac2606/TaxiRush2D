@@ -41,12 +41,15 @@ namespace TaxiRush2D
         public int HornScaresCount { get; private set; }
         public int StuntEarnings { get; private set; }
         public bool IsGameActive { get; private set; } = true;
+        public bool QuotaReached { get; private set; }
 
         private float wantedCooldownTimer;
+        private PassengerManager cachedPassengerManager;
 
         public event Action<float> OnTimerUpdated;
         public event Action<int, int> OnFareUpdated;
         public event Action<int> OnComboUpdated;
+        public event Action OnQuotaReached;
         public event Action OnLevelWon;
         public event Action<string> OnLevelLost;
 
@@ -82,11 +85,13 @@ namespace TaxiRush2D
             HornScaresCount = 0;
             StuntEarnings = 0;
             wantedCooldownTimer = 0f;
+            QuotaReached = false;
             IsGameActive = true;
         }
 
         private void Start()
         {
+            cachedPassengerManager = UnityCompat.FindFirst<PassengerManager>();
             BroadcastFullState();
         }
 
@@ -108,7 +113,17 @@ namespace TaxiRush2D
                 BroadcastFullState();
             }
 
-            if (WantedLevel > 0)
+            if (cachedPassengerManager == null) cachedPassengerManager = UnityCompat.FindFirst<PassengerManager>();
+            bool carryingGetaway = cachedPassengerManager != null &&
+                                   cachedPassengerManager.HasPassenger &&
+                                   cachedPassengerManager.CurrentTrait == PassengerTrait.GetawaySuspect;
+
+            if (carryingGetaway)
+            {
+                if (WantedLevel < 2) WantedLevel = 2;
+                wantedCooldownTimer = 14f;
+            }
+            else if (WantedLevel > 0)
             {
                 wantedCooldownTimer -= Time.deltaTime;
                 if (wantedCooldownTimer <= 0f)
@@ -174,8 +189,37 @@ namespace TaxiRush2D
             }
 
             OnFareUpdated?.Invoke(CurrentFare, targetFareQuota);
+            CheckQuotaReached();
+        }
 
-            if (CurrentFare >= targetFareQuota)
+        /// <summary>
+        /// Adds stunt earnings cleanly without double-counting into BaseFares.
+        /// </summary>
+        public void AddStuntFare(int amount)
+        {
+            if (!IsGameActive || amount <= 0) return;
+            CurrentFare += amount;
+            StuntEarnings += amount;
+            OnFareUpdated?.Invoke(CurrentFare, targetFareQuota);
+            CheckQuotaReached();
+        }
+
+        private void CheckQuotaReached()
+        {
+            if (!QuotaReached && targetFareQuota > 0 && CurrentFare >= targetFareQuota)
+            {
+                QuotaReached = true;
+                OnQuotaReached?.Invoke();
+            }
+        }
+
+        /// <summary>
+        /// Push-your-luck Cash Out: lets the player finish early once QuotaReached is true,
+        /// or keep driving to chase 2-star / 3-star ratings.
+        /// </summary>
+        public void CashOut()
+        {
+            if (IsGameActive && QuotaReached)
             {
                 TriggerWin();
             }
@@ -230,8 +274,8 @@ namespace TaxiRush2D
         public void RecordGetawayCompleted() => GetawaysCompleted++;
         public void RecordBusted() => BustedCount++;
         public void RecordPedestrianHit() => PedestriansHit++;
-        public void RecordNearMiss(int cashAwarded) { NearMissCount++; StuntEarnings += Mathf.Max(0, cashAwarded); }
-        public void RecordDrift(int cashAwarded) { DriftCount++; StuntEarnings += Mathf.Max(0, cashAwarded); }
+        public void RecordNearMiss() => NearMissCount++;
+        public void RecordDrift() => DriftCount++;
         public void RecordHornScare() => HornScaresCount++;
 
         /// <summary>

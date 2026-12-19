@@ -70,6 +70,16 @@ namespace TaxiRush2D
             }
         }
 
+        private static readonly Color[] UrbanSedanPalette =
+        {
+            Color.white,
+            new Color(0.84f, 0.88f, 0.94f, 1f), // Silver-blue
+            new Color(0.92f, 0.42f, 0.36f, 1f), // Crimson
+            new Color(0.45f, 0.72f, 0.92f, 1f), // Sky blue
+            new Color(0.48f, 0.82f, 0.56f, 1f), // Mint green
+            new Color(0.76f, 0.72f, 0.64f, 1f)  // Champagne
+        };
+
         private void Awake()
         {
             rb = GetComponent<Rigidbody2D>();
@@ -94,16 +104,43 @@ namespace TaxiRush2D
 
             idleTailLightAlpha = isNight ? 0.28f : 0.05f;
 
+            // Phase 2.4: Apply curated urban palette tint to civilian sedans (leave trucks untinted)
+            if (!gameObject.name.ToLowerInvariant().Contains("truck"))
+            {
+                SpriteRenderer sr = GetComponent<SpriteRenderer>();
+                if (sr != null)
+                {
+                    int colorIdx = Mathf.Abs(gameObject.GetInstanceID()) % UrbanSedanPalette.Length;
+                    sr.color = UrbanSedanPalette[colorIdx];
+                }
+            }
+
             if (enableBrakeLights)
             {
                 CreateBrakeLightOverlays();
             }
+
+            TaxiController.OnHornHonked += HandleHornHonked;
         }
 
         private void OnDestroy()
         {
+            TaxiController.OnHornHonked -= HandleHornHonked;
             if (brakeLightSprite != null) Destroy(brakeLightSprite);
             if (brakeLightTex != null) Destroy(brakeLightTex);
+        }
+
+        private void HandleHornHonked(Vector3 hornPos)
+        {
+            Vector2 delta = (Vector2)transform.position - (Vector2)hornPos;
+            if (delta.sqrMagnitude > 5.5f * 5.5f || delta.sqrMagnitude < 0.2f) return;
+            if (currentSpeed > effectiveMoveSpeed * 0.45f) return;
+
+            // Gently nudge stopped/slow civilian car outward and react audibly/visually
+            avoidSteerBias = ((transform.root.GetInstanceID() & 1) == 0 ? 1f : -1f) * 26f;
+            recoveryTimer = Mathf.Max(recoveryTimer, 0.45f);
+            WorldPopup.Show(transform.position + Vector3.up * 0.8f, "HEY!", new Color(1f, 0.86f, 0.32f, 1f), 0.85f);
+            AudioManager.Instance?.PlayScare();
         }
 
         private void Update()
@@ -405,6 +442,12 @@ namespace TaxiRush2D
 
         private void CreateBrakeLightOverlays()
         {
+            // Destroy inherited clone brake lights so cloned traffic never has stale/duplicate overlays
+            Transform oldL = transform.Find("BrakeLight_L");
+            if (oldL != null) Destroy(oldL.gameObject);
+            Transform oldR = transform.Find("BrakeLight_R");
+            if (oldR != null) Destroy(oldR.gameObject);
+
             const int size = 24;
             brakeLightTex = new Texture2D(size, size, TextureFormat.RGBA32, false);
             Color[] px = new Color[size * size];
