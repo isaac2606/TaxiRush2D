@@ -50,9 +50,22 @@ namespace TaxiRush2D
             {
                 cachedFont = levelStatusTexts[0].font;
             }
+            EnsureResponsiveMenuScaler();
             EnsureUnlockAllButton();
             EnsureUtilityButtons();
             RefreshLevelSelectUI();
+        }
+
+        private void EnsureResponsiveMenuScaler()
+        {
+            Canvas canvas = FindMenuCanvas();
+            if (canvas == null) return;
+            CanvasScaler scaler = canvas.GetComponent<CanvasScaler>();
+            if (scaler == null) scaler = canvas.gameObject.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920f, 1080f);
+            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
+            scaler.matchWidthOrHeight = 0.5f;
         }
 
         private void Update()
@@ -437,7 +450,7 @@ namespace TaxiRush2D
         private void EnsureControlsModal()
         {
             if (generatedControlsModal != null) return;
-            generatedControlsModal = CreateModalBase("ControlsModal", "DRIVING CONTROLS", new Vector2(560f, 380f));
+            generatedControlsModal = CreateModalBase("ControlsModal", "DRIVING CONTROLS & TIPS", new Vector2(640f, 440f));
             if (generatedControlsModal == null) return;
             Transform panel = generatedControlsModal.transform.Find("Panel");
 
@@ -445,18 +458,19 @@ namespace TaxiRush2D
                 "W / S  or  Up / Down    —    Accelerate / Brake & Reverse\n" +
                 "A / D  or  Left / Right  —    Steer\n" +
                 "Shift                            —    Nitro Boost\n" +
-                "Space                          —    Handbrake Drift\n" +
-                "H                                —    Taxi Horn\n" +
-                "Esc                              —    Pause / Resume\n" +
-                "F9                               —    Unlock All Levels (Demo)";
+                "Space                          —    Handbrake Drift (+$10 Clean Drift)\n" +
+                "H                                —    Horn Scare (clears crossing pedestrians!)\n" +
+                "Esc                              —    Pause / Resume   |   F9 — Unlock All\n\n" +
+                "[SAFE] Grandma: stay under safe speed on speedometer for +$45 Bonus\n" +
+                "[HOT] Getaway: evade police to drop-off for $180 (don't get cornered!)";
 
-            TMP_Text bodyTxt = CreateLabel(panel, body, 19, FontStyles.Normal, new Color(0.92f, 0.95f, 1f, 1f),
+            TMP_Text bodyTxt = CreateLabel(panel, body, 18, FontStyles.Normal, new Color(0.92f, 0.95f, 1f, 1f),
                 TextAlignmentOptions.Left, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f));
-            bodyTxt.rectTransform.anchoredPosition = new Vector2(0f, -2f);
-            bodyTxt.rectTransform.sizeDelta = new Vector2(490f, 220f);
-            bodyTxt.lineSpacing = 12f;
+            bodyTxt.rectTransform.anchoredPosition = new Vector2(0f, 0f);
+            bodyTxt.rectTransform.sizeDelta = new Vector2(580f, 275f);
+            bodyTxt.lineSpacing = 10f;
 
-            CreateModalButton(panel, "CloseControlsBtn", "Close", new Vector2(0f, -146f), new Vector2(170f, 44f),
+            CreateModalButton(panel, "CloseControlsBtn", "Close", new Vector2(0f, -172f), new Vector2(170f, 44f),
                 new Color(0.24f, 0.34f, 0.48f, 1f), CloseControlsPanel);
         }
 

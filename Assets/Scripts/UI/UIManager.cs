@@ -58,6 +58,8 @@ namespace TaxiRush2D
         private Image offscreenIndicatorImage;
         private Texture2D edgeArrowTexture;
         private Sprite edgeArrowSprite;
+        private Texture2D vignetteTexture;
+        private Sprite vignetteSprite;
         private int lastFare;
         private int lastQuota;
 
@@ -71,6 +73,17 @@ namespace TaxiRush2D
             Instance = this;
             Canvas canvas = GetComponent<Canvas>();
             if (canvas != null) canvas.enabled = true;
+            EnsureResponsiveCanvasScaler();
+        }
+
+        private void EnsureResponsiveCanvasScaler()
+        {
+            CanvasScaler scaler = GetComponent<CanvasScaler>();
+            if (scaler == null) scaler = gameObject.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920f, 1080f);
+            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
+            scaler.matchWidthOrHeight = 0.5f;
         }
 
         private void Start()
@@ -173,6 +186,8 @@ namespace TaxiRush2D
 
         private void EnsureOptionalHudLabels()
         {
+            EnsureSubtleVignette();
+
             if (winSummaryText == null && winPanel != null)
             {
                 GameObject summaryObj = new GameObject("WinSummaryText", typeof(RectTransform), typeof(TextMeshProUGUI));
@@ -181,11 +196,11 @@ namespace TaxiRush2D
                 rect.anchorMin = new Vector2(0.5f, 0.5f);
                 rect.anchorMax = new Vector2(0.5f, 0.5f);
                 rect.pivot = new Vector2(0.5f, 0.5f);
-                rect.anchoredPosition = new Vector2(0f, 108f);
-                rect.sizeDelta = new Vector2(600f, 128f);
+                rect.anchoredPosition = new Vector2(0f, 118f);
+                rect.sizeDelta = new Vector2(680f, 156f);
                 TextMeshProUGUI tmp = summaryObj.GetComponent<TextMeshProUGUI>();
                 if (tmp.font == null && timerText != null) tmp.font = timerText.font;
-                tmp.fontSize = 21;
+                tmp.fontSize = 20;
                 tmp.alignment = TextAlignmentOptions.Center;
                 tmp.color = Color.white;
                 winSummaryText = tmp;
@@ -193,8 +208,8 @@ namespace TaxiRush2D
             else if (winSummaryText != null)
             {
                 RectTransform rect = winSummaryText.rectTransform;
-                rect.sizeDelta = new Vector2(Mathf.Max(rect.sizeDelta.x, 600f), Mathf.Max(rect.sizeDelta.y, 128f));
-                winSummaryText.fontSize = Mathf.Min(winSummaryText.fontSize, 22);
+                rect.sizeDelta = new Vector2(Mathf.Max(rect.sizeDelta.x, 680f), Mathf.Max(rect.sizeDelta.y, 156f));
+                winSummaryText.fontSize = Mathf.Min(winSummaryText.fontSize, 20);
             }
 
             Transform mmFrame = transform.Find("MinimapFrame");
@@ -391,6 +406,44 @@ namespace TaxiRush2D
             {
                 hintBannerRoot.SetActive(false);
             }
+        }
+
+        private void EnsureSubtleVignette()
+        {
+            if (transform.Find("SubtleHudVignette") != null) return;
+            const int size = 64;
+            vignetteTexture = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            {
+                filterMode = FilterMode.Bilinear
+            };
+            Color[] px = new Color[size * size];
+            for (int y = 0; y < size; y++)
+            {
+                float dy = (y / (float)(size - 1)) * 2f - 1f;
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = (x / (float)(size - 1)) * 2f - 1f;
+                    float dist = Mathf.Sqrt(dx * dx + dy * dy);
+                    // Projector-safe subtle edge darkening only (0 in center, max 0.24 at far corners)
+                    float alpha = Mathf.Clamp01((dist - 0.72f) / 0.70f) * 0.24f;
+                    px[y * size + x] = new Color(0.03f, 0.05f, 0.10f, alpha);
+                }
+            }
+            vignetteTexture.SetPixels(px);
+            vignetteTexture.Apply();
+            vignetteSprite = Sprite.Create(vignetteTexture, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), size);
+
+            GameObject vObj = new GameObject("SubtleHudVignette", typeof(RectTransform), typeof(Image));
+            vObj.transform.SetParent(transform, false);
+            vObj.transform.SetAsFirstSibling();
+            RectTransform rt = vObj.GetComponent<RectTransform>();
+            rt.anchorMin = Vector2.zero;
+            rt.anchorMax = Vector2.one;
+            rt.offsetMin = Vector2.zero;
+            rt.offsetMax = Vector2.zero;
+            Image img = vObj.GetComponent<Image>();
+            img.sprite = vignetteSprite;
+            img.raycastTarget = false;
         }
 
         private Sprite BuildEdgeArrowSprite()
@@ -641,6 +694,8 @@ namespace TaxiRush2D
             UnbindEvents();
             if (edgeArrowSprite != null) Destroy(edgeArrowSprite);
             if (edgeArrowTexture != null) Destroy(edgeArrowTexture);
+            if (vignetteSprite != null) Destroy(vignetteSprite);
+            if (vignetteTexture != null) Destroy(vignetteTexture);
             if (Instance == this) Instance = null;
         }
 
@@ -786,21 +841,50 @@ namespace TaxiRush2D
                 int rem = gm != null ? Mathf.Max(0, Mathf.CeilToInt(gm.TimeRemaining)) : 0;
                 int baseFares = gm != null ? gm.BaseFares : lastFare;
                 int tips = gm != null ? gm.TotalTips : 0;
+                int stunts = gm != null ? gm.StuntEarnings : 0;
                 int penalties = gm != null ? gm.TotalPenalties : 0;
                 int dmg = gm != null ? Mathf.RoundToInt(gm.DamageTaken) : 0;
                 string starHint = stars >= 3
                     ? "MAX STARS!"
                     : (stars == 2 ? $"3* at ${Mathf.CeilToInt(lastQuota * 1.5f)}" : $"2* at ${Mathf.CeilToInt(lastQuota * 1.25f)}");
 
+                string headline = BuildShiftWinHeadline(gm, stars);
+                string stuntPart = stunts > 0 ? $"  |  Stunts: +${stunts}" : "";
+
                 winSummaryText.text =
+                    $"<color=#FFDB38><b>\"{headline}\"</b></color>\n" +
                     $"Fare: ${lastFare} / ${lastQuota}  (Best: ${bestFare})\n" +
-                    $"Base: ${baseFares}  |  Tips: +${tips}  |  Penalties: -${penalties}\n" +
-                    $"Damage: {dmg} HP  |  Time Left: {rem / 60:00}:{rem % 60:00}\n" +
-                    $"Stars: {starDisplay}  ({starHint})";
+                    $"Base: ${baseFares}  |  Tips: +${tips}{stuntPart}  |  Penalties: -${penalties}\n" +
+                    $"Damage: {dmg} HP  |  Time Left: {rem / 60:00}:{rem % 60:00}  |  Stars: {starDisplay} ({starHint})";
             }
 
             AudioManager.Instance?.PlayCash();
             if (winPanel != null) winPanel.SetActive(true);
+        }
+
+        private static string BuildShiftWinHeadline(GameManager gm, int stars)
+        {
+            if (gm == null) return "SHIFT COMPLETE: THE CITY KEEPS MOVING";
+            if (gm.PedestriansHit >= 2) return "CROSSWALK CHAOS: TOO MANY CLOSE CALLS WITH PEDESTRIANS!";
+            if (gm.GetawaysCompleted >= 1 && gm.BustedCount == 0) return "NIGHT ESCAPE: GETAWAY DELIVERED UNDER HEAVY PURSUIT!";
+            if (gm.SmoothRidesCompleted >= 1 && gm.DamageTaken <= 5f) return "GRANDMA'S FAVORITE CABBY — SMOOTHEST RIDE IN TOWN!";
+            if (gm.NearMissCount + gm.DriftCount >= 4) return "STUNT DRIVER OF THE WEEK — STYLISH SHIFT!";
+            if (stars >= 3 && gm.DamageTaken <= 10f) return "CITY HERO: 3-STAR SHIFT WITHOUT A SCRATCH!";
+            return "SHIFT COMPLETE: THE CITY KEEPS MOVING";
+        }
+
+        private static string BuildGameOverHeadline(GameManager gm, string reason)
+        {
+            if (gm != null)
+            {
+                if (gm.BustedCount > 0) return "BUSTED ON SHIFT: POLICE SHUT DOWN THE GETAWAY!";
+                if (gm.PedestriansHit >= 2) return "LICENSE SUSPENDED: WATCH THOSE CROSSWALKS!";
+            }
+            if (!string.IsNullOrEmpty(reason) && reason.ToLowerInvariant().Contains("broke down"))
+            {
+                return "TOW TRUCK CALLED: TAXI OUT OF COMMISSION!";
+            }
+            return "SHIFT ENDED: TRY ANOTHER ROUTE TOMORROW";
         }
 
         private int GetCurrentLevelNumber()
@@ -824,7 +908,9 @@ namespace TaxiRush2D
                 int tips = gm != null ? gm.TotalTips : 0;
                 int penalties = gm != null ? gm.TotalPenalties : 0;
                 int dmg = gm != null ? Mathf.RoundToInt(gm.DamageTaken) : 0;
+                string headline = BuildGameOverHeadline(gm, reason);
                 gameOverReasonText.text =
+                    $"<color=#FFDB38><b>\"{headline}\"</b></color>\n" +
                     $"{reason}\n" +
                     $"Fare: ${lastFare} / ${lastQuota}  (Base: ${baseFares} | Tips: +${tips})\n" +
                     $"Penalties: -${penalties}  |  Damage: {dmg} HP";
