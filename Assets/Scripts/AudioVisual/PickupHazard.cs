@@ -31,6 +31,14 @@ namespace TaxiRush2D
 
         private void Awake()
         {
+            if (itemType == PickupHazardType.RoadblockHazard)
+            {
+                // Removed ugly orange square cone placeholder from all levels per user feedback.
+                gameObject.SetActive(false);
+                Destroy(gameObject);
+                return;
+            }
+
             cachedCollider = GetComponent<Collider2D>();
             cachedRenderers = GetComponentsInChildren<SpriteRenderer>();
             originalScale = transform.localScale;
