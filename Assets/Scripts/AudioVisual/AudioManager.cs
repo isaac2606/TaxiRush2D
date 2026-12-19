@@ -44,6 +44,10 @@ namespace TaxiRush2D
 
         private GameManager subscribedGameManager;
         private bool isRushMusic;
+        private float targetBgmVolume = 0.35f;
+        private float duckUntilTime;
+        private int lastTickSecond = -1;
+        private AudioClip tickClip;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetInstance()
@@ -161,6 +165,20 @@ namespace TaxiRush2D
 
         private void HandleTimerUpdated(float timeRemaining)
         {
+            if (timeRemaining > 0f && timeRemaining <= 10f)
+            {
+                int sec = Mathf.CeilToInt(timeRemaining);
+                if (sec != lastTickSecond)
+                {
+                    lastTickSecond = sec;
+                    PlayCountdownTick();
+                }
+            }
+            else if (timeRemaining > 10f)
+            {
+                lastTickSecond = -1;
+            }
+
             if (timeRemaining <= RushTimeThreshold && !isRushMusic)
             {
                 isRushMusic = true;
@@ -179,18 +197,45 @@ namespace TaxiRush2D
             }
         }
 
+        private void Update()
+        {
+            if (bgmSource == null) return;
+            float desired = Time.unscaledTime < duckUntilTime ? targetBgmVolume * 0.45f : targetBgmVolume;
+            bgmSource.volume = Mathf.MoveTowards(bgmSource.volume, desired, Time.unscaledDeltaTime * 1.8f);
+        }
+
+        private void PlayCountdownTick()
+        {
+            if (tickClip == null)
+            {
+                int sr = 22050;
+                int samples = Mathf.RoundToInt(sr * 0.08f);
+                float[] data = new float[samples];
+                for (int i = 0; i < samples; i++)
+                {
+                    float env = 1f - (i / (float)samples);
+                    data[i] = Mathf.Sin(2f * Mathf.PI * 880f * (i / (float)sr)) * env * 0.35f;
+                }
+                tickClip = AudioClip.Create("CountdownTick", samples, 1, sr, false);
+                tickClip.SetData(data, 0);
+            }
+            EnsureAudioSources();
+            sfxSource.PlayOneShot(tickClip, 0.35f);
+        }
+
         public void PlayBGM(AudioClip clip, float volume = 0.5f)
         {
             if (clip == null) return;
             EnsureAudioSources();
+            targetBgmVolume = Mathf.Clamp01(volume);
             if (bgmSource.clip == clip && bgmSource.isPlaying)
             {
-                bgmSource.volume = Mathf.Clamp01(volume);
+                bgmSource.volume = targetBgmVolume;
                 return;
             }
 
             bgmSource.clip = clip;
-            bgmSource.volume = Mathf.Clamp01(volume);
+            bgmSource.volume = targetBgmVolume;
             bgmSource.Play();
         }
 
@@ -199,6 +244,10 @@ namespace TaxiRush2D
             if (clip == null) return;
             EnsureAudioSources();
             sfxSource.PlayOneShot(clip, Mathf.Clamp01(volume));
+            if (clip != buttonClickClip)
+            {
+                duckUntilTime = Time.unscaledTime + 0.35f;
+            }
         }
 
         public void PlayCrash() => PlaySFX(crashClip, crashVolume);

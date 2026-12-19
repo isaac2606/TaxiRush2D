@@ -24,6 +24,10 @@ namespace TaxiRush2D
 
         private readonly List<RectTransform> trafficBlips = new List<RectTransform>();
         private readonly List<RectTransform> patrolBlips = new List<RectTransform>();
+        private readonly List<Image> patrolBlipImages = new List<Image>();
+        private TrafficCarAI[] cachedTraffic = System.Array.Empty<TrafficCarAI>();
+        private PatrolCarAI[] cachedPatrols = System.Array.Empty<PatrolCarAI>();
+        private float nextCacheRefreshTime;
         private Texture2D radarBgTex;
         private Sprite radarBgSprite;
         private Texture2D arrowTex;
@@ -98,7 +102,9 @@ namespace TaxiRush2D
                 RectTransform pBlip = CreateBlip($"PatrolBlip_{i}", new Color(1f, 0.22f, 0.25f, 0.95f), new Vector2(11f, 11f), null);
                 pBlip.gameObject.SetActive(false);
                 patrolBlips.Add(pBlip);
+                patrolBlipImages.Add(pBlip.GetComponent<Image>());
             }
+            RefreshVehicleCaches();
         }
 
         private RectTransform CreateBlip(string blipName, Color color, Vector2 size, Sprite sprite)
@@ -123,12 +129,21 @@ namespace TaxiRush2D
             return rt;
         }
 
+        private void RefreshVehicleCaches()
+        {
+            cachedTraffic = UnityCompat.FindAll<TrafficCarAI>();
+            cachedPatrols = UnityCompat.FindAll<PatrolCarAI>();
+            nextCacheRefreshTime = Time.time + 2f;
+        }
+
         private void LateUpdate()
         {
             if (playerTransform == null) ResolvePlayer();
             if (passengerManager == null) passengerManager = UnityCompat.FindFirst<PassengerManager>();
             if (minimapDisplayRect == null) SetupGtaRadar();
             if (playerTransform == null || minimapDisplayRect == null) return;
+
+            if (Time.time >= nextCacheRefreshTime) RefreshVehicleCaches();
 
             float halfW = minimapDisplayRect.rect.width * 0.5f - 10f;
             float halfH = minimapDisplayRect.rect.height * 0.5f - 10f;
@@ -166,14 +181,13 @@ namespace TaxiRush2D
                 }
             }
 
-            // Traffic blips
-            TrafficCarAI[] cars = UnityCompat.FindAll<TrafficCarAI>();
+            // Traffic blips (cached to avoid per-frame FindObjectsOfType)
             for (int i = 0; i < trafficBlips.Count; i++)
             {
-                if (i < cars.Length && cars[i] != null)
+                if (i < cachedTraffic.Length && cachedTraffic[i] != null)
                 {
-                    Vector2 delta = (Vector2)cars[i].transform.position - playerPos;
-                    if (delta.magnitude <= radarRange)
+                    Vector2 delta = (Vector2)cachedTraffic[i].transform.position - playerPos;
+                    if (delta.sqrMagnitude <= radarRange * radarRange)
                     {
                         trafficBlips[i].gameObject.SetActive(true);
                         Vector2 norm = new Vector2(delta.x / radarRange, delta.y / radarRange);
@@ -184,22 +198,22 @@ namespace TaxiRush2D
                 trafficBlips[i].gameObject.SetActive(false);
             }
 
-            // Patrol blips (flashing red/blue)
-            PatrolCarAI[] patrols = UnityCompat.FindAll<PatrolCarAI>();
+            // Patrol blips (flashing red/blue, cached)
+            float patrolMaxSqr = (radarRange * 1.2f) * (radarRange * 1.2f);
+            bool redPhase = Mathf.Sin(Time.time * 10f) >= 0f;
             for (int i = 0; i < patrolBlips.Count; i++)
             {
-                if (i < patrols.Length && patrols[i] != null)
+                if (i < cachedPatrols.Length && cachedPatrols[i] != null)
                 {
-                    Vector2 delta = (Vector2)patrols[i].transform.position - playerPos;
-                    if (delta.magnitude <= radarRange * 1.2f)
+                    Vector2 delta = (Vector2)cachedPatrols[i].transform.position - playerPos;
+                    if (delta.sqrMagnitude <= patrolMaxSqr)
                     {
                         patrolBlips[i].gameObject.SetActive(true);
                         Vector2 norm = Vector2.ClampMagnitude(new Vector2(delta.x / radarRange, delta.y / radarRange), 1f);
                         patrolBlips[i].anchoredPosition = new Vector2(norm.x * halfW, norm.y * halfH);
-                        Image img = patrolBlips[i].GetComponent<Image>();
-                        if (img != null)
+                        if (i < patrolBlipImages.Count && patrolBlipImages[i] != null)
                         {
-                            img.color = Mathf.Sin(Time.time * 10f) >= 0f
+                            patrolBlipImages[i].color = redPhase
                                 ? new Color(1f, 0.2f, 0.2f, 1f)
                                 : new Color(0.2f, 0.55f, 1f, 1f);
                         }

@@ -22,6 +22,8 @@ namespace TaxiRush2D
         private SpriteRenderer[] cachedRenderers;
         private Color[] originalColors;
         private Coroutine flashRoutine;
+        private Texture2D sharedSparkTexture;
+        private Sprite sharedSparkSprite;
         [SerializeField] private ParticleSystem lowHealthSmoke;
 
         public float CurrentHealth { get; private set; }
@@ -55,6 +57,24 @@ namespace TaxiRush2D
             {
                 originalColors[i] = cachedRenderers[i].color;
             }
+            EnsureSharedSparkSprite();
+        }
+
+        private void EnsureSharedSparkSprite()
+        {
+            if (sharedSparkSprite != null) return;
+            sharedSparkTexture = new Texture2D(4, 4, TextureFormat.RGBA32, false);
+            Color[] c = new Color[16];
+            for (int k = 0; k < 16; k++) c[k] = Color.white;
+            sharedSparkTexture.SetPixels(c);
+            sharedSparkTexture.Apply();
+            sharedSparkSprite = Sprite.Create(sharedSparkTexture, new Rect(0, 0, 4, 4), new Vector2(0.5f, 0.5f), 16f);
+        }
+
+        private void OnDestroy()
+        {
+            if (sharedSparkSprite != null) Destroy(sharedSparkSprite);
+            if (sharedSparkTexture != null) Destroy(sharedSparkTexture);
         }
 
         private void Start()
@@ -128,25 +148,21 @@ namespace TaxiRush2D
 
         private void SpawnCrashSparks(Vector3 hitPos)
         {
+            EnsureSharedSparkSprite();
             for (int i = 0; i < 8; i++)
             {
                 GameObject spark = new GameObject("CrashSpark");
                 spark.transform.position = hitPos;
                 SpriteRenderer sr = spark.AddComponent<SpriteRenderer>();
                 sr.sortingOrder = 14;
+                sr.sprite = sharedSparkSprite;
                 sr.color = (i % 2 == 0) ? new Color(1f, 0.85f, 0.25f, 1f) : new Color(1f, 0.45f, 0.12f, 1f);
-                Texture2D t = new Texture2D(4, 4);
-                Color[] c = new Color[16];
-                for (int k = 0; k < 16; k++) c[k] = Color.white;
-                t.SetPixels(c);
-                t.Apply();
-                sr.sprite = Sprite.Create(t, new Rect(0, 0, 4, 4), new Vector2(0.5f, 0.5f), 16f);
                 spark.transform.localScale = Vector3.one * 0.65f;
-                StartCoroutine(AnimateSpark(spark, sr, t));
+                StartCoroutine(AnimateSpark(spark, sr));
             }
         }
 
-        private IEnumerator AnimateSpark(GameObject spark, SpriteRenderer sr, Texture2D tex)
+        private IEnumerator AnimateSpark(GameObject spark, SpriteRenderer sr)
         {
             Vector3 vel = (Vector3)(UnityEngine.Random.insideUnitCircle.normalized * UnityEngine.Random.Range(3.5f, 7.5f));
             float elapsed = 0f;
@@ -162,7 +178,6 @@ namespace TaxiRush2D
                 yield return null;
             }
             if (spark != null) Destroy(spark);
-            if (tex != null) Destroy(tex);
         }
 
         private void TriggerDamageFlash()

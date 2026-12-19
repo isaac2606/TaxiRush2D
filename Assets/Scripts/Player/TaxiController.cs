@@ -30,6 +30,7 @@ namespace TaxiRush2D
         private float currentNitro;
         private TrailRenderer leftSkid;
         private TrailRenderer rightSkid;
+        private TrailRenderer nitroTrail;
         private AudioSource engineSource;
         private AudioSource screechSource;
         private float lastHornTime = -5f;
@@ -38,6 +39,7 @@ namespace TaxiRush2D
         private float moveInput;
         private float steerInput;
         private bool nitroInput;
+        private bool handbrakeInput;
 
         public float NitroNormalized => maxNitro > 0f ? currentNitro / maxNitro : 0f;
         public event Action<float> OnNitroChanged;
@@ -56,6 +58,23 @@ namespace TaxiRush2D
         {
             leftSkid = CreateSkidTrail("RearLeftSkid", new Vector3(-0.32f, -0.52f, 0f));
             rightSkid = CreateSkidTrail("RearRightSkid", new Vector3(0.32f, -0.52f, 0f));
+
+            GameObject nitroObj = new GameObject("NitroExhaustTrail");
+            nitroObj.transform.SetParent(transform, false);
+            nitroObj.transform.localPosition = new Vector3(0f, -0.68f, 0f);
+            nitroTrail = nitroObj.AddComponent<TrailRenderer>();
+            nitroTrail.time = 0.28f;
+            nitroTrail.startWidth = 0.34f;
+            nitroTrail.endWidth = 0.04f;
+            nitroTrail.emitting = false;
+            nitroTrail.sortingOrder = -1;
+            nitroTrail.material = new Material(Shader.Find("Sprites/Default"));
+            Gradient ng = new Gradient();
+            ng.SetKeys(
+                new[] { new GradientColorKey(new Color(0.22f, 0.92f, 1f), 0f), new GradientColorKey(new Color(1f, 0.55f, 0.12f), 1f) },
+                new[] { new GradientAlphaKey(0.85f, 0f), new GradientAlphaKey(0f, 1f) }
+            );
+            nitroTrail.colorGradient = ng;
         }
 
         private TrailRenderer CreateSkidTrail(string trailName, Vector3 localPos)
@@ -148,8 +167,8 @@ namespace TaxiRush2D
             steerInput = Input.GetAxisRaw("Horizontal");
 
             nitroInput = Input.GetKey(KeyCode.LeftShift)
-                        || Input.GetKey(KeyCode.RightShift)
-                        || Input.GetKey(KeyCode.Space);
+                        || Input.GetKey(KeyCode.RightShift);
+            handbrakeInput = Input.GetKey(KeyCode.Space);
         }
 
         private void FixedUpdate()
@@ -203,10 +222,14 @@ namespace TaxiRush2D
             forwardSpeed = Vector2.Dot(UnityCompat.GetVelocity(rb), forward);
             float clampedForward = Mathf.Clamp(forwardSpeed, -maxReverseSpeed, activeMaxFwd);
 
-            // Tight arcade lateral grip (reduces ice-skating drift)
+            // Tight arcade lateral grip (looser when holding Spacebar handbrake for drifting)
             Vector2 right = transform.right;
-            float lateralSpeed = Vector2.Dot(UnityCompat.GetVelocity(rb), right) * driftFactor;
+            float activeDrift = handbrakeInput ? 0.95f : driftFactor;
+            float lateralSpeed = Vector2.Dot(UnityCompat.GetVelocity(rb), right) * activeDrift;
+            if (handbrakeInput) clampedForward = Mathf.MoveTowards(clampedForward, 0f, Time.fixedDeltaTime * 5.5f);
             UnityCompat.SetVelocity(rb, forward * clampedForward + right * lateralSpeed);
+
+            if (nitroTrail != null) nitroTrail.emitting = isNitroActive;
 
             // Horn on H key
             if (Input.GetKeyDown(KeyCode.H) && Time.time - lastHornTime > 0.45f)
@@ -227,7 +250,7 @@ namespace TaxiRush2D
             }
 
             // Skid marks + engine pitch + tire screech audio
-            bool isBrakingHard = (moveInput < -0.1f && forwardSpeed > 3.5f) || (moveInput > 0.1f && forwardSpeed < -2f);
+            bool isBrakingHard = (moveInput < -0.1f && forwardSpeed > 3.5f) || (moveInput > 0.1f && forwardSpeed < -2f) || (handbrakeInput && speed > 2.5f);
             bool isSkidding = (speed > 4.2f && Mathf.Abs(steerInput) > 0.55f) || isBrakingHard;
             if (leftSkid != null) leftSkid.emitting = isSkidding;
             if (rightSkid != null) rightSkid.emitting = isSkidding;
