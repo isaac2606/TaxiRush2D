@@ -41,6 +41,10 @@ namespace TaxiRush2D
         private bool nitroInput;
         private bool handbrakeInput;
 
+        public float MaxSpeed => maxSpeed;
+        public float CurrentSpeed => rb != null ? UnityCompat.GetVelocity(rb).magnitude : 0f;
+        public bool IsUsingNitro => nitroInput && currentNitro > 0.1f && Mathf.Abs(moveInput) > 0.05f;
+        public bool IsHandbraking => handbrakeInput;
         public float NitroNormalized => maxNitro > 0f ? currentNitro / maxNitro : 0f;
         public event Action<float> OnNitroChanged;
 

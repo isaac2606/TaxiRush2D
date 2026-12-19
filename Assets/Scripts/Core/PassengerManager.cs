@@ -4,9 +4,18 @@ using UnityEngine;
 
 namespace TaxiRush2D
 {
+    public enum PassengerTrait
+    {
+        Regular,
+        NervousGrandma,
+        ThrillVip,
+        GetawaySuspect
+    }
+
     /// <summary>
     /// Owner: Fares Maalej
     /// Spawns passengers at pickup points, manages active pickup/drop-off trigger zones,
+    /// passenger personalities (Regular, Nervous Grandma, Thrill VIP, Getaway Suspect),
     /// awards fares + Speed Combo Tips via GameManager, and exposes ActiveTarget & HasPassenger
     /// for ObjectiveArrow and MinimapController.
     /// </summary>
@@ -17,11 +26,18 @@ namespace TaxiRush2D
         [SerializeField] private Transform[] pickupPoints;
         [SerializeField] private Transform[] dropOffPoints;
         [SerializeField] private int baseFareReward = 75;
+        [SerializeField] private int grandmaBaseFare = 85;
+        [SerializeField] private int grandmaSmoothBonus = 45;
         [SerializeField] private int vipFareReward = 120;
+        [SerializeField] private int getawayFareReward = 180;
+        [SerializeField] private int bustedFineAmount = 60;
 
         [Header("Delivery Settings")]
         [SerializeField] private float deliveryTimeLimit = 28f;
         [SerializeField] private float vipTimeMultiplier = 0.78f;
+        [SerializeField] private float grandmaSafeSpeedRatio = 0.62f;
+        [SerializeField] private float grandmaGraceSeconds = 1.8f;
+        [SerializeField] private float getawayBoardProtectionSeconds = 3.0f;
         [SerializeField] private float zoneRadius = 2.2f;
         [SerializeField] private float requiredStopTime = 0.75f;
         [SerializeField] private float maxBoardingSpeed = 3.5f;
@@ -30,12 +46,25 @@ namespace TaxiRush2D
         [SerializeField] private bool showZoneIndicator = true;
         [SerializeField] private Color pickupZoneColor = new Color(0.18f, 0.95f, 0.45f, 0.92f);
         [SerializeField] private Color dropOffZoneColor = new Color(0.18f, 0.88f, 1f, 0.95f);
+        [SerializeField] private Color grandmaZoneColor = new Color(0.76f, 0.56f, 1f, 0.96f);
         [SerializeField] private Color vipZoneColor = new Color(1f, 0.84f, 0.16f, 0.96f);
+        [SerializeField] private Color getawayZoneColor = new Color(1f, 0.24f, 0.28f, 0.96f);
 
         public Transform ActiveTarget { get; private set; }
         public bool HasPassenger { get; private set; }
-        public bool IsVipPassenger { get; private set; }
-        public float ActiveDeliveryTimeLimit => IsVipPassenger ? deliveryTimeLimit * vipTimeMultiplier : deliveryTimeLimit;
+        public PassengerTrait CurrentTrait { get; private set; } = PassengerTrait.Regular;
+        public bool IsVipPassenger => CurrentTrait == PassengerTrait.ThrillVip;
+        public bool IsGrandmaSmoothIntact { get; private set; }
+        public float GrandmaSafeSpeedLimit => cachedTaxi != null ? cachedTaxi.MaxSpeed * grandmaSafeSpeedRatio : 6.5f;
+        public bool IsGetawayProtected => HasPassenger && CurrentTrait == PassengerTrait.GetawaySuspect && (Time.time - deliveryStartTime) < getawayBoardProtectionSeconds;
+        public bool CanBeBustedNow => HasPassenger && CurrentTrait == PassengerTrait.GetawaySuspect && !IsGetawayProtected;
+
+        public event System.Action<PassengerTrait> OnPassengerBoarded;
+        public event System.Action<string> OnTraitHintTriggered;
+
+        public float ActiveDeliveryTimeLimit => CurrentTrait == PassengerTrait.ThrillVip
+            ? deliveryTimeLimit * vipTimeMultiplier
+            : deliveryTimeLimit;
         public float DeliveryTimeRemaining => HasPassenger
             ? Mathf.Max(0f, ActiveDeliveryTimeLimit - (Time.time - deliveryStartTime))
             : 0f;
@@ -57,6 +86,9 @@ namespace TaxiRush2D
         private Texture2D sharedWalkerTexture;
         private Sprite sharedWalkerSprite;
         private Transform cachedPlayerTransform;
+        private TaxiController cachedTaxi;
+        private PatrolCarAI[] cachedPatrols = System.Array.Empty<PatrolCarAI>();
+        private float grandmaOverSpeedTimer;
 
         private const int BoardingRingSegments = 36;
         private int deliveriesSpawned;
@@ -81,7 +113,12 @@ namespace TaxiRush2D
         {
             AutoDiscoverPointsIfNeeded();
             GameObject playerObj = GameObject.FindGameObjectWithTag("Player");
-            if (playerObj != null) cachedPlayerTransform = playerObj.transform;
+            if (playerObj != null)
+            {
+                cachedPlayerTransform = playerObj.transform;
+                cachedTaxi = playerObj.GetComponent<TaxiController>();
+            }
+            cachedPatrols = UnityCompat.FindAll<PatrolCarAI>();
             SpawnNextPassenger();
         }
 
@@ -130,6 +167,94 @@ namespace TaxiRush2D
                 deliveryTimerExpired = true;
                 GameManager.Instance?.ResetCombo();
             }
+
+            UpdateGrandmaSmoothCheck();
+        }
+
+        private void UpdateGrandmaSmoothCheck()
+        {
+            if (!HasPassenger || CurrentTrait != PassengerTrait.NervousGrandma || !IsGrandmaSmoothIntact) return;
+            if (cachedTaxi == null) return;
+
+            bool recklessAction = cachedTaxi.IsUsingNitro || cachedTaxi.IsHandbraking;
+            bool overSpeed = cachedTaxi.CurrentSpeed > GrandmaSafeSpeedLimit;
+
+            if (recklessAction || overSpeed)
+            {
+                grandmaOverSpeedTimer += Time.deltaTime;
+                if (grandmaOverSpeedTimer >= grandmaGraceSeconds)
+                {
+                    FailGrandmaSmoothBonus("SLOW DOWN! BONUS LOST");
+                }
+            }
+            else
+            {
+                grandmaOverSpeedTimer = Mathf.Max(0f, grandmaOverSpeedTimer - Time.deltaTime * 1.5f);
+            }
+        }
+
+        private void FailGrandmaSmoothBonus(string message)
+        {
+            if (!IsGrandmaSmoothIntact) return;
+            IsGrandmaSmoothIntact = false;
+            Vector3 pos = cachedPlayerTransform != null ? cachedPlayerTransform.position : transform.position;
+            SpawnWorldAlertPopup(pos, message, new Color(1f, 0.65f, 0.25f, 1f));
+        }
+
+        private PassengerTrait SelectNextTrait(int spawnNumber)
+        {
+            int level = GameManager.Instance != null ? GameManager.Instance.LevelNumber : 1;
+
+            // Scripted introductions so markers & demo recordings always see new traits early
+            if (level == 1)
+            {
+                if (spawnNumber == 1) return PassengerTrait.Regular;
+                if (spawnNumber == 2) return PassengerTrait.NervousGrandma;
+                return Random.value < 0.40f ? PassengerTrait.NervousGrandma : PassengerTrait.Regular;
+            }
+
+            if (level == 2)
+            {
+                if (spawnNumber == 1) return PassengerTrait.ThrillVip;
+                if (spawnNumber == 2) return PassengerTrait.Regular;
+                if (spawnNumber == 3) return PassengerTrait.GetawaySuspect;
+                float r2 = Random.value;
+                if (r2 < 0.25f) return PassengerTrait.GetawaySuspect;
+                if (r2 < 0.50f) return PassengerTrait.ThrillVip;
+                if (r2 < 0.72f) return PassengerTrait.NervousGrandma;
+                return PassengerTrait.Regular;
+            }
+
+            // Level 3: Night District — high stakes mix with VIP & Getaway emphasis
+            if (spawnNumber == 1) return PassengerTrait.ThrillVip;
+            if (spawnNumber == 2) return PassengerTrait.GetawaySuspect;
+            float r3 = Random.value;
+            if (r3 < 0.34f) return PassengerTrait.GetawaySuspect;
+            if (r3 < 0.64f) return PassengerTrait.ThrillVip;
+            if (r3 < 0.80f) return PassengerTrait.NervousGrandma;
+            return PassengerTrait.Regular;
+        }
+
+        public static string GetTraitBadge(PassengerTrait trait)
+        {
+            switch (trait)
+            {
+                case PassengerTrait.NervousGrandma: return "[SAFE]";
+                case PassengerTrait.ThrillVip: return "[VIP]";
+                case PassengerTrait.GetawaySuspect: return "[HOT]";
+                default: return "[REG]";
+            }
+        }
+
+        public Color GetActiveZoneColor()
+        {
+            switch (CurrentTrait)
+            {
+                case PassengerTrait.NervousGrandma: return grandmaZoneColor;
+                case PassengerTrait.ThrillVip: return vipZoneColor;
+                case PassengerTrait.GetawaySuspect: return getawayZoneColor;
+                default: return HasPassenger ? dropOffZoneColor : pickupZoneColor;
+            }
         }
 
         public void SpawnNextPassenger()
@@ -146,7 +271,9 @@ namespace TaxiRush2D
             }
 
             deliveriesSpawned++;
-            IsVipPassenger = deliveriesSpawned > 1 && (deliveriesSpawned % 3 == 0 || Random.value < 0.25f);
+            CurrentTrait = SelectNextTrait(deliveriesSpawned);
+            IsGrandmaSmoothIntact = CurrentTrait == PassengerTrait.NervousGrandma;
+            grandmaOverSpeedTimer = 0f;
             int index = PickNextIndex(pickupPoints, lastPickupIndex, ActiveTarget != null ? ActiveTarget.position : (Vector3?)null);
             lastPickupIndex = index;
             ActiveTarget = pickupPoints[index];
@@ -170,6 +297,8 @@ namespace TaxiRush2D
             HasPassenger = true;
             boardingTimer = 0f;
             hadCrashDuringRide = false;
+            grandmaOverSpeedTimer = 0f;
+            IsGrandmaSmoothIntact = CurrentTrait == PassengerTrait.NervousGrandma;
             deliveryStartTime = Time.time;
             deliveryTimerExpired = false;
 
@@ -181,7 +310,88 @@ namespace TaxiRush2D
             UpdateZoneIndicatorVisual();
             SpawnBoardingWalker(pickupPosition);
 
+            if (CurrentTrait == PassengerTrait.GetawaySuspect)
+            {
+                GameManager.Instance?.AddWantedLevel(2);
+                AlertAllPatrolsForGetaway(22f);
+                OnTraitHintTriggered?.Invoke("GETAWAY SUSPECT! Evade police to drop-off for $180 — don't get cornered for 1s!");
+            }
+            else if (CurrentTrait == PassengerTrait.NervousGrandma)
+            {
+                int safeKmh = Mathf.RoundToInt(GrandmaSafeSpeedLimit * 12f);
+                OnTraitHintTriggered?.Invoke($"NERVOUS GRANDMA! Stay under {safeKmh} KM/H with no drifts/Nitro for +${grandmaSmoothBonus} Smooth Bonus!");
+            }
+
+            OnPassengerBoarded?.Invoke(CurrentTrait);
             AudioManager.Instance?.PlayPickup();
+        }
+
+        private void AlertAllPatrolsForGetaway(float duration)
+        {
+            if (cachedPatrols == null || cachedPatrols.Length == 0)
+            {
+                cachedPatrols = UnityCompat.FindAll<PatrolCarAI>();
+            }
+            for (int i = 0; i < cachedPatrols.Length; i++)
+            {
+                if (cachedPatrols[i] != null)
+                {
+                    cachedPatrols[i].TriggerWantedChase(duration);
+                }
+            }
+        }
+
+        private void BreakOffAllPatrolChases()
+        {
+            if (cachedPatrols == null || cachedPatrols.Length == 0)
+            {
+                cachedPatrols = UnityCompat.FindAll<PatrolCarAI>();
+            }
+            for (int i = 0; i < cachedPatrols.Length; i++)
+            {
+                if (cachedPatrols[i] != null)
+                {
+                    cachedPatrols[i].ForceBreakOffChase();
+                }
+            }
+        }
+
+        /// <summary>
+        /// Called by PatrolCarAI when police maintain contact >= 1.0s during a Getaway ride (past 3s protection).
+        /// Loses the Getaway fare, applies -$60 fine (clamped at $0), clears Wanted & chases, and resets to next passenger.
+        /// </summary>
+        public void TriggerBusted()
+        {
+            if (!CanBeBustedNow) return;
+            if (GameManager.Instance != null && !GameManager.Instance.IsGameActive) return;
+
+            Vector3 bustPos = cachedPlayerTransform != null ? cachedPlayerTransform.position : transform.position;
+            HasPassenger = false;
+            boardingTimer = 0f;
+            deliveryTimerExpired = false;
+            hadCrashDuringRide = false;
+            IsGrandmaSmoothIntact = false;
+
+            GameManager.Instance?.DeductFare(bustedFineAmount);
+            GameManager.Instance?.ResetCombo();
+            GameManager.Instance?.ClearWantedLevel();
+            GameManager.Instance?.RecordBusted();
+            BreakOffAllPatrolChases();
+
+            CameraFollow.Instance?.TriggerShake(0.38f, 0.45f);
+            AudioManager.Instance?.PlaySiren();
+            AudioManager.Instance?.PlayCrash();
+            SpawnWorldAlertPopup(bustPos, $"BUSTED! -${bustedFineAmount} FINE", new Color(1f, 0.16f, 0.22f, 1f));
+
+            if (GameManager.Instance == null || GameManager.Instance.IsGameActive)
+            {
+                SpawnNextPassenger();
+            }
+            else
+            {
+                ActiveTarget = null;
+                UpdateZoneIndicatorVisual();
+            }
         }
 
         public void OnPassengerDroppedOff(bool fastDelivery)
@@ -196,8 +406,30 @@ namespace TaxiRush2D
             int fareBefore = GameManager.Instance != null ? GameManager.Instance.CurrentFare : 0;
             int appliedCombo = 1;
 
-            int currentBaseFare = IsVipPassenger ? vipFareReward : baseFareReward;
-            bool wasVip = IsVipPassenger;
+            PassengerTrait completedTrait = CurrentTrait;
+            int currentBaseFare = baseFareReward;
+            int smoothBonusAward = 0;
+
+            switch (completedTrait)
+            {
+                case PassengerTrait.NervousGrandma:
+                    currentBaseFare = grandmaBaseFare;
+                    if (IsGrandmaSmoothIntact && !hadCrashDuringRide)
+                    {
+                        smoothBonusAward = grandmaSmoothBonus;
+                        GameManager.Instance?.RecordSmoothRide();
+                    }
+                    break;
+                case PassengerTrait.ThrillVip:
+                    currentBaseFare = vipFareReward;
+                    break;
+                case PassengerTrait.GetawaySuspect:
+                    currentBaseFare = getawayFareReward;
+                    GameManager.Instance?.RecordGetawayCompleted();
+                    GameManager.Instance?.ClearWantedLevel();
+                    BreakOffAllPatrolChases();
+                    break;
+            }
 
             if (GameManager.Instance != null)
             {
@@ -206,17 +438,17 @@ namespace TaxiRush2D
                     GameManager.Instance.ResetCombo();
                 }
 
-                GameManager.Instance.AddFare(currentBaseFare, fastDelivery);
+                GameManager.Instance.AddFare(currentBaseFare + smoothBonusAward, fastDelivery);
                 appliedCombo = GameManager.Instance.ComboMultiplier;
             }
 
             int earnedAmount = GameManager.Instance != null
-                ? Mathf.Max(currentBaseFare, GameManager.Instance.CurrentFare - fareBefore)
-                : currentBaseFare;
+                ? Mathf.Max(currentBaseFare + smoothBonusAward, GameManager.Instance.CurrentFare - fareBefore)
+                : currentBaseFare + smoothBonusAward;
 
             AudioManager.Instance?.PlayCash();
-            int tipAmount = Mathf.Max(0, earnedAmount - currentBaseFare);
-            SpawnDeliveryPopup(dropOffPosition, currentBaseFare, tipAmount, fastDelivery ? appliedCombo : 1, wasVip);
+            int tipAmount = Mathf.Max(0, earnedAmount - currentBaseFare - smoothBonusAward);
+            SpawnDeliveryPopup(dropOffPosition, currentBaseFare, tipAmount, smoothBonusAward, fastDelivery ? appliedCombo : 1, completedTrait);
 
             if (GameManager.Instance == null || GameManager.Instance.IsGameActive)
             {
@@ -231,7 +463,12 @@ namespace TaxiRush2D
 
         public void NotifyCrash()
         {
-            if (HasPassenger) hadCrashDuringRide = true;
+            if (!HasPassenger) return;
+            hadCrashDuringRide = true;
+            if (CurrentTrait == PassengerTrait.NervousGrandma && IsGrandmaSmoothIntact)
+            {
+                FailGrandmaSmoothBonus("OUCH! SMOOTH BONUS LOST");
+            }
         }
 
         /// <summary>
@@ -513,7 +750,7 @@ namespace TaxiRush2D
             zoneRenderer.enabled = visible;
             if (!visible) return;
 
-            zoneRenderer.color = IsVipPassenger ? vipZoneColor : (HasPassenger ? dropOffZoneColor : pickupZoneColor);
+            zoneRenderer.color = GetActiveZoneColor();
         }
 
         private void AnimateZoneIndicator()
@@ -594,24 +831,49 @@ namespace TaxiRush2D
             if (needDropOffs && foundDropOffs.Count > 0) dropOffPoints = foundDropOffs.ToArray();
         }
 
-        private void SpawnDeliveryPopup(Vector3 position, int baseAmount, int tipAmount, int comboMultiplier, bool isVip)
+        private void SpawnWorldAlertPopup(Vector3 position, string message, Color color)
+        {
+            GameObject popup = new GameObject("TraitAlertPopup");
+            popup.transform.position = new Vector3(position.x, position.y + 1.0f, 0f);
+
+            TextMesh textMesh = popup.AddComponent<TextMesh>();
+            textMesh.text = message;
+            textMesh.anchor = TextAnchor.MiddleCenter;
+            textMesh.alignment = TextAlignment.Center;
+            textMesh.fontSize = 46;
+            textMesh.characterSize = 0.08f;
+            textMesh.color = color;
+
+            MeshRenderer mr = popup.GetComponent<MeshRenderer>();
+            if (mr != null) mr.sortingOrder = 26;
+            StartCoroutine(AnimatePopup(popup, textMesh, color));
+        }
+
+        private void SpawnDeliveryPopup(Vector3 position, int baseAmount, int tipAmount, int smoothBonus, int comboMultiplier, PassengerTrait trait)
         {
             GameObject popup = new GameObject("DeliveryFarePopup");
             popup.transform.position = new Vector3(position.x, position.y + 0.8f, 0f);
 
             TextMesh textMesh = popup.AddComponent<TextMesh>();
-            string vipPrefix = isVip ? "VIP " : "";
-            if (tipAmount > 0 && comboMultiplier > 1)
+            string prefix = trait == PassengerTrait.ThrillVip ? "VIP "
+                : (trait == PassengerTrait.GetawaySuspect ? "GETAWAY! "
+                : (smoothBonus > 0 ? "SMOOTH! " : ""));
+
+            if (smoothBonus > 0)
             {
-                textMesh.text = $"{vipPrefix}+${baseAmount} +${tipAmount} TIP! x{comboMultiplier}";
+                textMesh.text = $"{prefix}+${baseAmount} +${smoothBonus} CALM";
+            }
+            else if (tipAmount > 0 && comboMultiplier > 1)
+            {
+                textMesh.text = $"{prefix}+${baseAmount} +${tipAmount} TIP! x{comboMultiplier}";
             }
             else if (tipAmount > 0)
             {
-                textMesh.text = $"{vipPrefix}+${baseAmount} +${tipAmount} TIP!";
+                textMesh.text = $"{prefix}+${baseAmount} +${tipAmount} TIP!";
             }
             else
             {
-                textMesh.text = $"{vipPrefix}+${baseAmount}";
+                textMesh.text = $"{prefix}+${baseAmount}";
             }
             textMesh.anchor = TextAnchor.MiddleCenter;
             textMesh.alignment = TextAlignment.Center;

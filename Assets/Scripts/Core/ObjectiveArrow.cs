@@ -95,7 +95,9 @@ namespace TaxiRush2D
 
             bool hasPassenger = passengerManager.HasPassenger;
             arrowRenderer.sprite = hasPassenger ? dropOffArrowSprite : pickupArrowSprite;
-            arrowRenderer.color = hasPassenger ? dropOffColor : pickupColor;
+            arrowRenderer.color = passengerManager.CurrentTrait == PassengerTrait.Regular
+                ? (hasPassenger ? dropOffColor : pickupColor)
+                : passengerManager.GetActiveZoneColor();
 
             float pulse = 1f + 0.07f * Mathf.Sin(Time.time * 6f);
             transform.localScale = Vector3.one * (baseScale * pulse);

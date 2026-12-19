@@ -42,6 +42,11 @@ namespace TaxiRush2D
         private Camera mainCam;
         private TMP_Text objectiveStatusText;
         private TMP_Text speedText;
+        private GameObject hintBannerRoot;
+        private TMP_Text hintBannerText;
+        private float hintHideAtTime;
+        private bool shownGrandmaHint;
+        private bool shownGetawayHint;
         private GameObject pursuitBadgeRoot;
         private Image pursuitBadgeBg;
         private TMP_Text pursuitBadgeText;
@@ -78,6 +83,10 @@ namespace TaxiRush2D
             WireOverlayButtons();
             BindEvents();
             passengerManager = UnityCompat.FindFirst<PassengerManager>();
+            if (passengerManager != null)
+            {
+                passengerManager.OnTraitHintTriggered += HandleTraitHint;
+            }
             cachedPatrols = UnityCompat.FindAll<PatrolCarAI>();
             nextPatrolRefreshTime = Time.unscaledTime + 2f;
             mainCam = Camera.main;
@@ -159,6 +168,7 @@ namespace TaxiRush2D
             UpdateSpeedometer();
             UpdateOffscreenIndicator();
             UpdatePursuitBadge();
+            UpdateHintBanner();
         }
 
         private void EnsureOptionalHudLabels()
@@ -318,6 +328,69 @@ namespace TaxiRush2D
                 pursuitBadgeText.raycastTarget = false;
                 pursuitBadgeRoot.SetActive(false);
             }
+
+            if (hintBannerRoot == null)
+            {
+                hintBannerRoot = new GameObject("TraitHintBanner", typeof(RectTransform), typeof(Image));
+                hintBannerRoot.transform.SetParent(transform, false);
+                RectTransform hRt = hintBannerRoot.GetComponent<RectTransform>();
+                hRt.anchorMin = new Vector2(0.5f, 0f);
+                hRt.anchorMax = new Vector2(0.5f, 0f);
+                hRt.pivot = new Vector2(0.5f, 0f);
+                hRt.anchoredPosition = new Vector2(0f, 34f);
+                hRt.sizeDelta = new Vector2(760f, 44f);
+                Image hBg = hintBannerRoot.GetComponent<Image>();
+                hBg.color = new Color(0.06f, 0.09f, 0.16f, 0.90f);
+                hBg.raycastTarget = false;
+
+                GameObject htObj = new GameObject("HintText", typeof(RectTransform), typeof(TextMeshProUGUI));
+                htObj.transform.SetParent(hintBannerRoot.transform, false);
+                RectTransform htRt = htObj.GetComponent<RectTransform>();
+                htRt.anchorMin = Vector2.zero;
+                htRt.anchorMax = Vector2.one;
+                htRt.offsetMin = new Vector2(12f, 4f);
+                htRt.offsetMax = new Vector2(-12f, -4f);
+                hintBannerText = htObj.GetComponent<TextMeshProUGUI>();
+                if (hintBannerText.font == null && timerText != null) hintBannerText.font = timerText.font;
+                hintBannerText.fontSize = 18;
+                hintBannerText.fontStyle = FontStyles.Bold;
+                hintBannerText.alignment = TextAlignmentOptions.Center;
+                hintBannerText.color = new Color(1f, 0.90f, 0.30f, 1f);
+                hintBannerText.raycastTarget = false;
+                hintBannerRoot.SetActive(false);
+            }
+        }
+
+        private void HandleTraitHint(string message)
+        {
+            if (string.IsNullOrEmpty(message)) return;
+            if (message.Contains("GRANDMA"))
+            {
+                if (shownGrandmaHint) return;
+                shownGrandmaHint = true;
+            }
+            else if (message.Contains("GETAWAY"))
+            {
+                if (shownGetawayHint) return;
+                shownGetawayHint = true;
+            }
+            ShowTransientHint(message, 4.8f);
+        }
+
+        public void ShowTransientHint(string message, float duration = 4.5f)
+        {
+            if (hintBannerRoot == null || hintBannerText == null) return;
+            hintBannerText.text = message;
+            hintBannerRoot.SetActive(true);
+            hintHideAtTime = Time.unscaledTime + duration;
+        }
+
+        private void UpdateHintBanner()
+        {
+            if (hintBannerRoot != null && hintBannerRoot.activeSelf && Time.unscaledTime >= hintHideAtTime)
+            {
+                hintBannerRoot.SetActive(false);
+            }
         }
 
         private Sprite BuildEdgeArrowSprite()
@@ -357,13 +430,28 @@ namespace TaxiRush2D
             if (passengerManager.HasPassenger)
             {
                 int sec = Mathf.CeilToInt(passengerManager.DeliveryTimeRemaining);
-                bool isVip = passengerManager.IsVipPassenger;
-                objectiveStatusText.text = isVip
-                    ? $"VIP DROP OFF AT GOLD BAY ({sec}s)"
-                    : $"DROP OFF AT CYAN BAY ({sec}s)";
-                objectiveStatusText.color = isVip
-                    ? new Color(1f, 0.86f, 0.20f, 1f)
-                    : new Color(0.22f, 0.92f, 1f, 1f);
+                PassengerTrait trait = passengerManager.CurrentTrait;
+                string badge = PassengerManager.GetTraitBadge(trait);
+                switch (trait)
+                {
+                    case PassengerTrait.NervousGrandma:
+                        string bonusTag = passengerManager.IsGrandmaSmoothIntact ? "SMOOTH BONUS ON" : "DRIVE CAREFULLY";
+                        objectiveStatusText.text = $"{badge} GRANDMA DROP-OFF ({sec}s) — {bonusTag}";
+                        objectiveStatusText.color = new Color(0.84f, 0.68f, 1f, 1f);
+                        break;
+                    case PassengerTrait.ThrillVip:
+                        objectiveStatusText.text = $"{badge} VIP DROP-OFF AT GOLD BAY ({sec}s)";
+                        objectiveStatusText.color = new Color(1f, 0.86f, 0.20f, 1f);
+                        break;
+                    case PassengerTrait.GetawaySuspect:
+                        objectiveStatusText.text = $"{badge} EVADE POLICE TO RED BAY ({sec}s)";
+                        objectiveStatusText.color = new Color(1f, 0.34f, 0.38f, 1f);
+                        break;
+                    default:
+                        objectiveStatusText.text = $"{badge} DROP OFF AT CYAN BAY ({sec}s)";
+                        objectiveStatusText.color = new Color(0.22f, 0.92f, 1f, 1f);
+                        break;
+                }
 
                 if (patienceBarRoot != null && patienceBarFill != null)
                 {
@@ -391,13 +479,27 @@ namespace TaxiRush2D
                 }
                 else
                 {
-                    bool isVip = passengerManager.IsVipPassenger;
-                    objectiveStatusText.text = isVip
-                        ? "VIP PASSENGER! (STOP IN GOLD ZONE)"
-                        : "PICK UP PASSENGER (STOP IN GREEN ZONE)";
-                    objectiveStatusText.color = isVip
-                        ? new Color(1f, 0.86f, 0.20f, 1f)
-                        : new Color(0.28f, 0.98f, 0.48f, 1f);
+                    PassengerTrait trait = passengerManager.CurrentTrait;
+                    string badge = PassengerManager.GetTraitBadge(trait);
+                    switch (trait)
+                    {
+                        case PassengerTrait.NervousGrandma:
+                            objectiveStatusText.text = $"{badge} GRANDMA WAITING (STOP IN LAVENDER ZONE)";
+                            objectiveStatusText.color = new Color(0.84f, 0.68f, 1f, 1f);
+                            break;
+                        case PassengerTrait.ThrillVip:
+                            objectiveStatusText.text = $"{badge} VIP PASSENGER! (STOP IN GOLD ZONE)";
+                            objectiveStatusText.color = new Color(1f, 0.86f, 0.20f, 1f);
+                            break;
+                        case PassengerTrait.GetawaySuspect:
+                            objectiveStatusText.text = $"{badge} GETAWAY SUSPECT! (STOP IN RED ZONE)";
+                            objectiveStatusText.color = new Color(1f, 0.34f, 0.38f, 1f);
+                            break;
+                        default:
+                            objectiveStatusText.text = $"{badge} PICK UP PASSENGER (STOP IN GREEN ZONE)";
+                            objectiveStatusText.color = new Color(0.28f, 0.98f, 0.48f, 1f);
+                            break;
+                    }
                     if (patienceBarRoot != null) patienceBarRoot.SetActive(false);
                 }
             }
@@ -407,7 +509,22 @@ namespace TaxiRush2D
         {
             if (speedText == null || boundTaxiRb == null) return;
             int kmh = Mathf.RoundToInt(UnityCompat.GetVelocity(boundTaxiRb).magnitude * 12f);
-            speedText.text = $"{kmh} KM/H";
+
+            if (passengerManager != null && passengerManager.HasPassenger &&
+                passengerManager.CurrentTrait == PassengerTrait.NervousGrandma &&
+                passengerManager.IsGrandmaSmoothIntact)
+            {
+                int safeLimitKmh = Mathf.RoundToInt(passengerManager.GrandmaSafeSpeedLimit * 12f);
+                speedText.text = $"{kmh} / {safeLimitKmh} KM/H SAFE";
+                speedText.color = kmh > safeLimitKmh
+                    ? new Color(1f, 0.40f, 0.22f, 1f)
+                    : new Color(0.84f, 0.68f, 1f, 1f);
+            }
+            else
+            {
+                speedText.text = $"{kmh} KM/H";
+                speedText.color = new Color(0.95f, 0.95f, 0.98f, 1f);
+            }
         }
 
         private void UpdateOffscreenIndicator()
@@ -447,11 +564,8 @@ namespace TaxiRush2D
 
             if (offscreenIndicatorImage != null)
             {
-                offscreenIndicatorImage.color = passengerManager.IsVipPassenger
-                    ? new Color(1f, 0.84f, 0.16f, 0.96f)
-                    : (passengerManager.HasPassenger
-                        ? new Color(0.22f, 0.90f, 1f, 0.95f)
-                        : new Color(0.28f, 0.96f, 0.48f, 0.95f));
+                Color c = passengerManager.GetActiveZoneColor();
+                offscreenIndicatorImage.color = new Color(c.r, c.g, c.b, 0.96f);
             }
         }
 
@@ -578,6 +692,11 @@ namespace TaxiRush2D
             if (boundTaxi != null)
             {
                 boundTaxi.OnNitroChanged -= UpdateNitro;
+            }
+
+            if (passengerManager != null)
+            {
+                passengerManager.OnTraitHintTriggered -= HandleTraitHint;
             }
         }
 

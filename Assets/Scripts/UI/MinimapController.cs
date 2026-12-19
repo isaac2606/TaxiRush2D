@@ -210,9 +210,7 @@ namespace TaxiRush2D
                     targetDotRect.localScale = Vector3.one * pulse;
                     if (targetDotImage != null)
                     {
-                        targetDotImage.color = passengerManager.HasPassenger
-                            ? new Color(0.18f, 0.90f, 1f, 1f)
-                            : new Color(0.22f, 0.98f, 0.45f, 1f);
+                        targetDotImage.color = passengerManager.GetActiveZoneColor();
                     }
                 }
                 else

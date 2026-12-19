@@ -55,6 +55,9 @@ namespace TaxiRush2D
         private float chaseCooldownUntil = -999f;
         private float forcedWantedUntil = -999f;
         private float outOfSightTimer;
+        private float bustContactTimer;
+        private float lastPlayerContactTime = -999f;
+        private PassengerManager cachedPassengerManager;
         private Vector2 lastKnownPlayerPos;
 
         // Obstacle recovery state
@@ -167,6 +170,15 @@ namespace TaxiRush2D
             {
                 TryResolvePlayerTarget();
             }
+            if (cachedPassengerManager == null)
+            {
+                cachedPassengerManager = UnityCompat.FindFirst<PassengerManager>();
+            }
+
+            if (Time.time - lastPlayerContactTime > 0.25f)
+            {
+                bustContactTimer = Mathf.Max(0f, bustContactTimer - Time.deltaTime * 1.5f);
+            }
 
             UpdateChaseState(Time.deltaTime);
             UpdateSirenLight();
@@ -194,8 +206,9 @@ namespace TaxiRush2D
 
         public void AlertPatrol()
         {
-            if (!allowChase) return;
-            if (Time.time < chaseCooldownUntil && Time.time >= forcedWantedUntil) return;
+            bool forcedActive = Time.time < forcedWantedUntil;
+            if (!allowChase && !forcedActive) return;
+            if (Time.time < chaseCooldownUntil && !forcedActive) return;
 
             if (!IsChasing)
             {
@@ -210,17 +223,27 @@ namespace TaxiRush2D
         }
 
         /// <summary>
-        /// Forces police pursuit after a serious offense (e.g., hitting a pedestrian),
-        /// overriding passive cooldowns for the given duration.
+        /// Forces police pursuit after a serious offense (e.g., Getaway Suspect or pedestrian hit),
+        /// even for Level 2 patrol cruisers that are normally non-aggressive.
         /// </summary>
         public void TriggerWantedChase(float duration = 12f)
         {
-            if (!allowChase) return;
             forcedWantedUntil = Mathf.Max(forcedWantedUntil, Time.time + duration);
             chaseCooldownUntil = -999f;
             outOfSightTimer = 0f;
             if (playerTarget != null) lastKnownPlayerPos = playerTarget.position;
             AlertPatrol();
+        }
+
+        /// <summary>
+        /// Immediately cancels any active or forced pursuit (e.g., after Busted or clean Getaway drop-off).
+        /// </summary>
+        public void ForceBreakOffChase()
+        {
+            forcedWantedUntil = -999f;
+            bustContactTimer = 0f;
+            Vector2 pos = rb != null ? rb.position : (Vector2)transform.position;
+            BreakOffChase(pos);
         }
 
         private void TryResolvePlayerTarget()
@@ -256,7 +279,8 @@ namespace TaxiRush2D
 
         private void UpdateChaseState(float dt)
         {
-            if (!allowChase || playerTarget == null) return;
+            bool forcedActive = Time.time < forcedWantedUntil;
+            if ((!allowChase && !forcedActive && !IsChasing) || playerTarget == null) return;
 
             Vector2 currentPos = rb != null ? rb.position : (Vector2)transform.position;
             Vector2 playerPos = playerTarget.position;
@@ -265,7 +289,8 @@ namespace TaxiRush2D
 
             if (!IsChasing)
             {
-                if (Time.time >= chaseCooldownUntil &&
+                if ((allowChase || forcedActive) &&
+                    Time.time >= chaseCooldownUntil &&
                     sqrDist <= detectionRadius * detectionRadius &&
                     hasLos)
                 {
@@ -284,9 +309,8 @@ namespace TaxiRush2D
                     outOfSightTimer += dt;
                 }
 
-                bool isForcedWanted = Time.time < forcedWantedUntil;
-                bool escapedDistance = !isForcedWanted && loseTargetRadius > detectionRadius && sqrDist > loseTargetRadius * loseTargetRadius;
-                bool escapedSight = !isForcedWanted && outOfSightTimer >= outOfSightLoseTime;
+                bool escapedDistance = !forcedActive && (!allowChase || (loseTargetRadius > detectionRadius && sqrDist > loseTargetRadius * loseTargetRadius));
+                bool escapedSight = !forcedActive && outOfSightTimer >= outOfSightLoseTime;
 
                 if (escapedDistance || escapedSight)
                 {
@@ -294,7 +318,7 @@ namespace TaxiRush2D
                 }
                 else
                 {
-                    if (isForcedWanted && playerTarget != null)
+                    if (forcedActive && playerTarget != null)
                     {
                         lastKnownPlayerPos = playerPos;
                     }
@@ -635,6 +659,19 @@ namespace TaxiRush2D
             {
                 chaseCooldownUntil = -999f;
                 AlertPatrol();
+            }
+
+            // Precise BUSTED check: >= 1.0s sustained contact while chasing a Getaway Suspect (past 3s boarding protection)
+            if (IsChasing && cachedPassengerManager != null && cachedPassengerManager.CanBeBustedNow)
+            {
+                lastPlayerContactTime = Time.time;
+                bustContactTimer += Time.fixedDeltaTime;
+                if (bustContactTimer >= 1.0f)
+                {
+                    bustContactTimer = 0f;
+                    cachedPassengerManager.TriggerBusted();
+                    return;
+                }
             }
 
             if (Time.time - lastDamageTime < damageCooldown) return;

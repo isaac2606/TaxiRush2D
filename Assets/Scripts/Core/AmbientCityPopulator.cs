@@ -294,6 +294,7 @@ namespace TaxiRush2D
             GameManager.Instance?.DeductFare(penalty);
             GameManager.Instance?.ResetCombo();
             GameManager.Instance?.AddWantedLevel(1);
+            GameManager.Instance?.RecordPedestrianHit();
             passengerManager?.NotifyCrash();
             passengerManager?.ReducePatience(5f);
 
@@ -394,11 +395,28 @@ namespace TaxiRush2D
             if (!waitingPassengerVisual.activeSelf) waitingPassengerVisual.SetActive(true);
             if (waitingPassengerVisual.activeSelf)
             {
-                bool isVip = passengerManager.IsVipPassenger;
+                PassengerTrait trait = passengerManager.CurrentTrait;
                 if (waitingCalloutText != null)
                 {
-                    waitingCalloutText.text = isVip ? "VIP TAXI!" : "TAXI!";
-                    waitingCalloutText.color = isVip ? new Color(1f, 0.84f, 0.16f, 1f) : new Color(1f, 0.94f, 0.25f, 1f);
+                    switch (trait)
+                    {
+                        case PassengerTrait.NervousGrandma:
+                            waitingCalloutText.text = "[SAFE] SLOW!";
+                            waitingCalloutText.color = new Color(0.84f, 0.68f, 1f, 1f);
+                            break;
+                        case PassengerTrait.ThrillVip:
+                            waitingCalloutText.text = "[VIP] RUSH!";
+                            waitingCalloutText.color = new Color(1f, 0.86f, 0.18f, 1f);
+                            break;
+                        case PassengerTrait.GetawaySuspect:
+                            waitingCalloutText.text = "[HOT] GETAWAY!";
+                            waitingCalloutText.color = new Color(1f, 0.30f, 0.34f, 1f);
+                            break;
+                        default:
+                            waitingCalloutText.text = "[REG] TAXI!";
+                            waitingCalloutText.color = new Color(0.35f, 1f, 0.58f, 1f);
+                            break;
+                    }
                 }
                 float bob = Mathf.Sin(Time.time * 6f) * 0.14f;
                 waitingPassengerVisual.transform.position = passengerManager.ActiveTarget.position + new Vector3(0.55f, 0.55f + bob, 0f);
@@ -434,11 +452,8 @@ namespace TaxiRush2D
 
             if (targetBayRenderer != null)
             {
-                targetBayRenderer.color = passengerManager.IsVipPassenger
-                    ? new Color(1f, 0.84f, 0.16f, 0.86f)
-                    : (passengerManager.HasPassenger
-                        ? new Color(0.12f, 0.90f, 1f, 0.78f)
-                        : new Color(0.18f, 0.96f, 0.45f, 0.75f));
+                Color c = passengerManager.GetActiveZoneColor();
+                targetBayRenderer.color = new Color(c.r, c.g, c.b, 0.82f);
             }
         }
 
