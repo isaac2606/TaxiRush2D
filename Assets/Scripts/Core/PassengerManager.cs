@@ -55,6 +55,8 @@ namespace TaxiRush2D
         public PassengerTrait CurrentTrait { get; private set; } = PassengerTrait.Regular;
         public bool IsVipPassenger => CurrentTrait == PassengerTrait.ThrillVip;
         public bool IsGrandmaSmoothIntact { get; private set; }
+        public int FareStuntCashEarned => fareStuntCashEarned;
+        public int MaxStuntCashPerFare => maxStuntCashPerFare;
         public float GrandmaSafeSpeedLimit => cachedTaxi != null ? cachedTaxi.MaxSpeed * grandmaSafeSpeedRatio : 6.5f;
         public bool IsGetawayProtected => HasPassenger && CurrentTrait == PassengerTrait.GetawaySuspect && (Time.time - deliveryStartTime) < getawayBoardProtectionSeconds;
         public bool CanBeBustedNow => HasPassenger && CurrentTrait == PassengerTrait.GetawaySuspect && !IsGetawayProtected;
@@ -393,6 +395,7 @@ namespace TaxiRush2D
             AudioManager.Instance?.PlaySiren();
             AudioManager.Instance?.PlayCrash();
             SpawnWorldAlertPopup(bustPos, $"BUSTED! -${bustedFineAmount} FINE", new Color(1f, 0.16f, 0.22f, 1f));
+            OnTraitHintTriggered?.Invoke($"BUSTED BY POLICE! Lost Getaway fare & fined -${bustedFineAmount}!");
 
             if (GameManager.Instance == null || GameManager.Instance.IsGameActive)
             {
@@ -507,6 +510,7 @@ namespace TaxiRush2D
             string vipTag = CurrentTrait == PassengerTrait.ThrillVip ? "VIP " : "";
             string cashText = cashToAward > 0 ? $" +${cashToAward}" : " +NITRO";
             SpawnWorldAlertPopup(worldPos, $"{vipTag}{label}{cashText}", new Color(0.28f, 0.96f, 1f, 1f));
+            OnTraitHintTriggered?.Invoke($"{vipTag}{label}{cashText}  (Stunts: ${fareStuntCashEarned}/${maxStuntCashPerFare})");
             AudioManager.Instance?.PlayPickup();
             return true;
         }

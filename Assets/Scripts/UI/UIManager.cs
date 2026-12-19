@@ -47,6 +47,10 @@ namespace TaxiRush2D
         private float hintHideAtTime;
         private bool shownGrandmaHint;
         private bool shownGetawayHint;
+        private GameObject passengerCardRoot;
+        private Image passengerCardAccent;
+        private TMP_Text passengerCardTitle;
+        private TMP_Text passengerCardSub;
         private GameObject pursuitBadgeRoot;
         private Image pursuitBadgeBg;
         private TMP_Text pursuitBadgeText;
@@ -104,6 +108,7 @@ namespace TaxiRush2D
             nextPatrolRefreshTime = Time.unscaledTime + 2f;
             mainCam = Camera.main;
             if (boundTaxi != null) boundTaxiRb = boundTaxi.GetComponent<Rigidbody2D>();
+            ShowLevelBriefingHint();
         }
 
         private void WireOverlayButtons()
@@ -178,6 +183,7 @@ namespace TaxiRush2D
         private void LateUpdate()
         {
             UpdateObjectiveStatus();
+            UpdatePassengerCard();
             UpdateSpeedometer();
             UpdateOffscreenIndicator();
             UpdatePursuitBadge();
@@ -352,10 +358,10 @@ namespace TaxiRush2D
                 hRt.anchorMin = new Vector2(0.5f, 0f);
                 hRt.anchorMax = new Vector2(0.5f, 0f);
                 hRt.pivot = new Vector2(0.5f, 0f);
-                hRt.anchoredPosition = new Vector2(0f, 34f);
-                hRt.sizeDelta = new Vector2(760f, 44f);
+                hRt.anchoredPosition = new Vector2(0f, 52f);
+                hRt.sizeDelta = new Vector2(820f, 46f);
                 Image hBg = hintBannerRoot.GetComponent<Image>();
-                hBg.color = new Color(0.06f, 0.09f, 0.16f, 0.90f);
+                hBg.color = new Color(0.06f, 0.09f, 0.16f, 0.94f);
                 hBg.raycastTarget = false;
 
                 GameObject htObj = new GameObject("HintText", typeof(RectTransform), typeof(TextMeshProUGUI));
@@ -363,33 +369,186 @@ namespace TaxiRush2D
                 RectTransform htRt = htObj.GetComponent<RectTransform>();
                 htRt.anchorMin = Vector2.zero;
                 htRt.anchorMax = Vector2.one;
-                htRt.offsetMin = new Vector2(12f, 4f);
-                htRt.offsetMax = new Vector2(-12f, -4f);
+                htRt.offsetMin = new Vector2(14f, 4f);
+                htRt.offsetMax = new Vector2(-14f, -4f);
                 hintBannerText = htObj.GetComponent<TextMeshProUGUI>();
                 if (hintBannerText.font == null && timerText != null) hintBannerText.font = timerText.font;
-                hintBannerText.fontSize = 18;
+                hintBannerText.fontSize = 19;
                 hintBannerText.fontStyle = FontStyles.Bold;
                 hintBannerText.alignment = TextAlignmentOptions.Center;
                 hintBannerText.color = new Color(1f, 0.90f, 0.30f, 1f);
                 hintBannerText.raycastTarget = false;
                 hintBannerRoot.SetActive(false);
             }
+
+            if (transform.Find("ControlsLegendStrip") == null)
+            {
+                GameObject stripObj = new GameObject("ControlsLegendStrip", typeof(RectTransform), typeof(Image));
+                stripObj.transform.SetParent(transform, false);
+                RectTransform sRt = stripObj.GetComponent<RectTransform>();
+                sRt.anchorMin = new Vector2(0.5f, 0f);
+                sRt.anchorMax = new Vector2(0.5f, 0f);
+                sRt.pivot = new Vector2(0.5f, 0f);
+                sRt.anchoredPosition = new Vector2(0f, 10f);
+                sRt.sizeDelta = new Vector2(820f, 30f);
+                Image sBg = stripObj.GetComponent<Image>();
+                sBg.color = new Color(0.05f, 0.08f, 0.14f, 0.80f);
+                sBg.raycastTarget = false;
+
+                GameObject stObj = new GameObject("LegendText", typeof(RectTransform), typeof(TextMeshProUGUI));
+                stObj.transform.SetParent(stripObj.transform, false);
+                RectTransform stRt = stObj.GetComponent<RectTransform>();
+                stRt.anchorMin = Vector2.zero;
+                stRt.anchorMax = Vector2.one;
+                stRt.offsetMin = new Vector2(10f, 2f);
+                stRt.offsetMax = new Vector2(-10f, -2f);
+                TextMeshProUGUI sTmp = stObj.GetComponent<TextMeshProUGUI>();
+                if (sTmp.font == null && timerText != null) sTmp.font = timerText.font;
+                sTmp.text = "[WASD] Drive  |  [SHIFT] Nitro  |  [SPACE] Drift +$10  |  [H] Horn Scare  |  [ESC] Pause";
+                sTmp.fontSize = 15;
+                sTmp.fontStyle = FontStyles.Bold;
+                sTmp.alignment = TextAlignmentOptions.Center;
+                sTmp.color = new Color(0.86f, 0.92f, 0.98f, 0.95f);
+                sTmp.raycastTarget = false;
+            }
+
+            if (passengerCardRoot == null)
+            {
+                passengerCardRoot = new GameObject("LivePassengerCard", typeof(RectTransform), typeof(Image));
+                passengerCardRoot.transform.SetParent(transform, false);
+                RectTransform pcRt = passengerCardRoot.GetComponent<RectTransform>();
+                pcRt.anchorMin = new Vector2(0f, 1f);
+                pcRt.anchorMax = new Vector2(0f, 1f);
+                pcRt.pivot = new Vector2(0f, 1f);
+                pcRt.anchoredPosition = new Vector2(24f, -86f);
+                pcRt.sizeDelta = new Vector2(330f, 70f);
+                Image pcBg = passengerCardRoot.GetComponent<Image>();
+                pcBg.color = new Color(0.06f, 0.09f, 0.16f, 0.88f);
+                pcBg.raycastTarget = false;
+
+                GameObject accObj = new GameObject("AccentBar", typeof(RectTransform), typeof(Image));
+                accObj.transform.SetParent(passengerCardRoot.transform, false);
+                RectTransform aRt = accObj.GetComponent<RectTransform>();
+                aRt.anchorMin = new Vector2(0f, 0f);
+                aRt.anchorMax = new Vector2(0f, 1f);
+                aRt.pivot = new Vector2(0f, 0.5f);
+                aRt.anchoredPosition = Vector2.zero;
+                aRt.sizeDelta = new Vector2(8f, 0f);
+                passengerCardAccent = accObj.GetComponent<Image>();
+                passengerCardAccent.color = new Color(0.28f, 0.98f, 0.48f, 1f);
+                passengerCardAccent.raycastTarget = false;
+
+                GameObject tObj = new GameObject("CardTitle", typeof(RectTransform), typeof(TextMeshProUGUI));
+                tObj.transform.SetParent(passengerCardRoot.transform, false);
+                RectTransform tRt = tObj.GetComponent<RectTransform>();
+                tRt.anchorMin = new Vector2(0f, 0.5f);
+                tRt.anchorMax = new Vector2(1f, 1f);
+                tRt.offsetMin = new Vector2(18f, 0f);
+                tRt.offsetMax = new Vector2(-10f, -6f);
+                passengerCardTitle = tObj.GetComponent<TextMeshProUGUI>();
+                if (passengerCardTitle.font == null && timerText != null) passengerCardTitle.font = timerText.font;
+                passengerCardTitle.fontSize = 17;
+                passengerCardTitle.fontStyle = FontStyles.Bold;
+                passengerCardTitle.alignment = TextAlignmentOptions.Left;
+                passengerCardTitle.color = Color.white;
+                passengerCardTitle.raycastTarget = false;
+
+                GameObject subObj = new GameObject("CardSub", typeof(RectTransform), typeof(TextMeshProUGUI));
+                subObj.transform.SetParent(passengerCardRoot.transform, false);
+                RectTransform subRt = subObj.GetComponent<RectTransform>();
+                subRt.anchorMin = new Vector2(0f, 0f);
+                subRt.anchorMax = new Vector2(1f, 0.52f);
+                subRt.offsetMin = new Vector2(18f, 6f);
+                subRt.offsetMax = new Vector2(-10f, 0f);
+                passengerCardSub = subObj.GetComponent<TextMeshProUGUI>();
+                if (passengerCardSub.font == null && timerText != null) passengerCardSub.font = timerText.font;
+                passengerCardSub.fontSize = 14;
+                passengerCardSub.alignment = TextAlignmentOptions.Left;
+                passengerCardSub.color = new Color(0.84f, 0.90f, 0.98f, 1f);
+                passengerCardSub.raycastTarget = false;
+                passengerCardRoot.SetActive(false);
+            }
+        }
+
+        private void ShowLevelBriefingHint()
+        {
+            int lvl = GetCurrentLevelNumber();
+            if (lvl == 1)
+            {
+                ShowTransientHint("LEVEL 1: MORNING SUBURBS — Watch for [SAFE] Grandma (+$45 smooth bonus) & [H] Horn Scare!", 5.2f);
+            }
+            else if (lvl == 2)
+            {
+                ShowTransientHint("LEVEL 2: DOWNTOWN RUSH — [VIP] Rush & [HOT] Getaway fares! Honk [H] to clear crosswalks.", 5.2f);
+            }
+            else
+            {
+                ShowTransientHint("LEVEL 3: NIGHT DISTRICT — Smart police, heavy traffic & high-stakes [HOT] Getaway chases!", 5.2f);
+            }
+        }
+
+        private void UpdatePassengerCard()
+        {
+            if (passengerCardRoot == null || passengerCardTitle == null || passengerCardSub == null) return;
+            if (passengerManager == null) passengerManager = UnityCompat.FindFirst<PassengerManager>();
+            if (passengerManager == null || passengerManager.ActiveTarget == null)
+            {
+                if (passengerCardRoot.activeSelf) passengerCardRoot.SetActive(false);
+                return;
+            }
+
+            if (!passengerCardRoot.activeSelf) passengerCardRoot.SetActive(true);
+            PassengerTrait trait = passengerManager.CurrentTrait;
+            string badge = PassengerManager.GetTraitBadge(trait);
+            Color accent = passengerManager.GetActiveZoneColor();
+            if (passengerCardAccent != null) passengerCardAccent.color = accent;
+            passengerCardTitle.color = accent;
+
+            string stateLabel = passengerManager.HasPassenger ? "ONBOARD" : "WAITING";
+            switch (trait)
+            {
+                case PassengerTrait.NervousGrandma:
+                    passengerCardTitle.text = $"{stateLabel}: {badge} GRANDMA";
+                    int safeKmh = Mathf.RoundToInt(passengerManager.GrandmaSafeSpeedLimit * 12f);
+                    passengerCardSub.text = passengerManager.HasPassenger
+                        ? (passengerManager.IsGrandmaSmoothIntact ? $"Under {safeKmh} KM/H -> +$45 Bonus ON" : "Smooth bonus lost — finish drop-off")
+                        : $"Gentle ride (<{safeKmh} KM/H) -> +$45!";
+                    break;
+                case PassengerTrait.ThrillVip:
+                    passengerCardTitle.text = $"{stateLabel}: {badge} RUSH VIP";
+                    passengerCardSub.text = passengerManager.HasPassenger
+                        ? $"$120 base  |  Stunts: ${passengerManager.FareStuntCashEarned}/${passengerManager.MaxStuntCashPerFare}"
+                        : "Short timer, $120 base + stunt tips!";
+                    break;
+                case PassengerTrait.GetawaySuspect:
+                    passengerCardTitle.text = $"{stateLabel}: {badge} GETAWAY";
+                    passengerCardSub.text = passengerManager.HasPassenger
+                        ? "Evade police! 1s catch = -$60 BUSTED"
+                        : "$180 payout — triggers police chase!";
+                    break;
+                default:
+                    passengerCardTitle.text = $"{stateLabel}: {badge} COMMUTER";
+                    passengerCardSub.text = passengerManager.HasPassenger
+                        ? $"$75 base  |  Stunts: ${passengerManager.FareStuntCashEarned}/${passengerManager.MaxStuntCashPerFare}"
+                        : "Stop in green zone to board ($75)";
+                    break;
+            }
         }
 
         private void HandleTraitHint(string message)
         {
             if (string.IsNullOrEmpty(message)) return;
-            if (message.Contains("GRANDMA"))
+            if (message.Contains("NERVOUS GRANDMA"))
             {
                 if (shownGrandmaHint) return;
                 shownGrandmaHint = true;
             }
-            else if (message.Contains("GETAWAY"))
+            else if (message.Contains("GETAWAY SUSPECT"))
             {
                 if (shownGetawayHint) return;
                 shownGetawayHint = true;
             }
-            ShowTransientHint(message, 4.8f);
+            ShowTransientHint(message, message.Contains("STUNT") || message.Contains("NEAR") || message.Contains("DRIFT") ? 2.4f : 4.5f);
         }
 
         public void ShowTransientHint(string message, float duration = 4.5f)

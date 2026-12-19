@@ -26,6 +26,8 @@ namespace TaxiRush2D
         private Sprite headlightSprite;
         private Texture2D bayTexture;
         private Sprite baySprite;
+        private Texture2D warnRingTex;
+        private Sprite warnRingSprite;
 
         private readonly List<PedestrianAgent> pedestrians = new List<PedestrianAgent>();
 
@@ -33,6 +35,7 @@ namespace TaxiRush2D
         {
             public Transform Transform;
             public SpriteRenderer Renderer;
+            public SpriteRenderer WarnRing;
             public Vector3 StartPos;
             public Vector3 EndPos;
             public float Speed;
@@ -67,6 +70,7 @@ namespace TaxiRush2D
             personSprite = BuildTopDownPersonSprite();
             headlightSprite = BuildHeadlightSprite();
             baySprite = BuildTargetBaySprite();
+            warnRingSprite = BuildWarningRingSprite();
 
             PopulateExtraTraffic();
             SpawnSidewalkPedestrians();
@@ -102,6 +106,7 @@ namespace TaxiRush2D
             if (scaredCount > 0)
             {
                 GameManager.Instance?.RecordHornScare();
+                UIManager.Instance?.ShowTransientHint($"HORN SCARE! {scaredCount} pedestrian(s) cleared the crosswalk!", 2.4f);
             }
         }
 
@@ -270,10 +275,24 @@ namespace TaxiRush2D
                 pedObj.transform.position = startPos;
                 pedObj.transform.localScale = isCrossing ? new Vector3(1.05f, 1.05f, 1f) : new Vector3(0.95f, 0.95f, 1f);
 
+                SpriteRenderer warnSr = null;
+                if (isCrossing && warnRingSprite != null)
+                {
+                    GameObject ringObj = new GameObject("CrosswalkWarningRing");
+                    ringObj.transform.SetParent(pedObj.transform, false);
+                    ringObj.transform.localPosition = Vector3.zero;
+                    ringObj.transform.localScale = new Vector3(1.8f, 1.8f, 1f);
+                    warnSr = ringObj.AddComponent<SpriteRenderer>();
+                    warnSr.sprite = warnRingSprite;
+                    warnSr.color = new Color(1f, 0.35f, 0.16f, 0.72f);
+                    warnSr.sortingOrder = 5;
+                }
+
                 pedestrians.Add(new PedestrianAgent
                 {
                     Transform = pedObj.transform,
                     Renderer = sr,
+                    WarnRing = warnSr,
                     StartPos = startPos,
                     EndPos = endPos,
                     Speed = isCrossing
@@ -303,12 +322,23 @@ namespace TaxiRush2D
                     {
                         ped.RespawnAt = 0f;
                         if (ped.Renderer != null) ped.Renderer.enabled = true;
+                        if (ped.WarnRing != null) ped.WarnRing.enabled = true;
                         pedestrians[i] = ped;
                     }
                     else
                     {
                         continue;
                     }
+                }
+
+                if (ped.WarnRing != null)
+                {
+                    bool scared = Time.time < ped.ScaredUntil;
+                    float pulse = 1.65f + 0.25f * Mathf.Sin(Time.time * (scared ? 16f : 6f));
+                    ped.WarnRing.transform.localScale = new Vector3(pulse, pulse, 1f);
+                    ped.WarnRing.color = scared
+                        ? new Color(1f, 0.94f, 0.22f, 0.92f)
+                        : new Color(1f, 0.35f, 0.16f, 0.68f);
                 }
 
                 Vector3 pos;
@@ -339,6 +369,7 @@ namespace TaxiRush2D
                 {
                     ped.RespawnAt = Time.time + 3.5f;
                     if (ped.Renderer != null) ped.Renderer.enabled = false;
+                    if (ped.WarnRing != null) ped.WarnRing.enabled = false;
                     pedestrians[i] = ped;
                     HandlePedestrianHit(pos);
                 }
@@ -396,6 +427,7 @@ namespace TaxiRush2D
             MeshRenderer mr = popup.GetComponent<MeshRenderer>();
             if (mr != null) mr.sortingOrder = 26;
             StartCoroutine(AnimatePenaltyPopup(popup, tm, tm.color));
+            UIManager.Instance?.ShowTransientHint($"PEDESTRIAN HIT! -${penalty}  -{Mathf.RoundToInt(hpDamage)}HP  (Press [H] to clear crosswalks!)", 3.2f);
         }
 
         private static System.Collections.IEnumerator AnimatePenaltyPopup(GameObject popup, TextMesh tm, Color initialColor)
@@ -514,6 +546,26 @@ namespace TaxiRush2D
                 Color c = passengerManager.GetActiveZoneColor();
                 targetBayRenderer.color = new Color(c.r, c.g, c.b, 0.82f);
             }
+        }
+
+        private Sprite BuildWarningRingSprite()
+        {
+            const int size = 32;
+            warnRingTex = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            {
+                filterMode = FilterMode.Bilinear
+            };
+            float c = (size - 1) * 0.5f;
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float r = Mathf.Sqrt((x - c) * (x - c) + (y - c) * (y - c)) / c;
+                    warnRingTex.SetPixel(x, y, (r >= 0.72f && r <= 0.96f) ? Color.white : Color.clear);
+                }
+            }
+            warnRingTex.Apply();
+            return Sprite.Create(warnRingTex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), size);
         }
 
         private Sprite BuildTargetBaySprite()
@@ -648,6 +700,8 @@ namespace TaxiRush2D
             if (headlightTexture != null) Destroy(headlightTexture);
             if (baySprite != null) Destroy(baySprite);
             if (bayTexture != null) Destroy(bayTexture);
+            if (warnRingSprite != null) Destroy(warnRingSprite);
+            if (warnRingTex != null) Destroy(warnRingTex);
         }
     }
 }
