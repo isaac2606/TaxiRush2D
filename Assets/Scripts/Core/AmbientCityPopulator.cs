@@ -17,6 +17,8 @@ namespace TaxiRush2D
         private GameObject targetBayVisual;
         private SpriteRenderer targetBayRenderer;
         private Transform cachedPlayerTransform;
+        private CarHealth cachedPlayerHealth;
+        private Rigidbody2D cachedPlayerRb;
         private PatrolCarAI[] cachedPatrols = System.Array.Empty<PatrolCarAI>();
         private Texture2D personTexture;
         private Sprite personSprite;
@@ -53,7 +55,12 @@ namespace TaxiRush2D
         {
             passengerManager = UnityCompat.FindFirst<PassengerManager>();
             GameObject playerObj = GameObject.FindGameObjectWithTag("Player");
-            if (playerObj != null) cachedPlayerTransform = playerObj.transform;
+            if (playerObj != null)
+            {
+                cachedPlayerTransform = playerObj.transform;
+                cachedPlayerHealth = playerObj.GetComponent<CarHealth>();
+                cachedPlayerRb = playerObj.GetComponent<Rigidbody2D>();
+            }
             cachedPatrols = UnityCompat.FindAll<PatrolCarAI>();
             personSprite = BuildTopDownPersonSprite();
             headlightSprite = BuildHeadlightSprite();
@@ -79,7 +86,7 @@ namespace TaxiRush2D
             if (existingCars == null || existingCars.Length == 0) return;
 
             string sceneName = SceneManager.GetActiveScene().name;
-            int targetTotalCars = sceneName.Contains("Level3") ? 9 : (sceneName.Contains("Level2") ? 7 : 5);
+            int targetTotalCars = sceneName.Contains("Level3") ? 10 : (sceneName.Contains("Level2") ? 7 : 4);
             int spawned = 0;
             int pass = 1;
 
@@ -186,30 +193,34 @@ namespace TaxiRush2D
             };
 
             string sceneName = SceneManager.GetActiveScene().name;
-            bool allowCrossing = sceneName.Contains("Level2") || sceneName.Contains("Level3") || sceneName.Contains("Downtown") || sceneName.Contains("Night");
-            int count = Mathf.Min(16, Mathf.Max(10, anchors.Count * 2));
+            bool isLevel3 = sceneName.Contains("Level3") || sceneName.Contains("Night");
+            bool isLevel2 = sceneName.Contains("Level2") || sceneName.Contains("Downtown");
+            int count = isLevel3 ? 22 : (isLevel2 ? 16 : 12);
             for (int i = 0; i < count; i++)
             {
                 Vector3 basePos = anchors[i % anchors.Count];
-                bool isCrossing = allowCrossing && (i % 3 == 0);
+                // L1: gentle intro with 2 crossing pedestrians. L2: busy. L3: crowded night crosswalks.
+                bool isCrossing = isLevel3 ? (i % 2 == 0) : (isLevel2 ? (i % 3 == 0) : (i == 0 || i == 6));
                 Vector3 sideOffset = isCrossing
                     ? Vector3.zero
                     : ((i % 2 == 0) ? new Vector3(1.9f, 1.6f, 0f) : new Vector3(-1.9f, -1.6f, 0f));
                 Vector3 walkAxis = isCrossing
-                    ? ((i % 2 == 0) ? new Vector3(6.2f, 0f, 0f) : new Vector3(0f, 6.2f, 0f))
-                    : ((i % 3 == 0) ? new Vector3(4.5f, 0f, 0f) : new Vector3(0f, 4.5f, 0f));
+                    ? ((i % 2 == 0) ? new Vector3(6.6f, 0f, 0f) : new Vector3(0f, 6.6f, 0f))
+                    : ((i % 3 == 0) ? new Vector3(4.8f, 0f, 0f) : new Vector3(0f, 4.8f, 0f));
 
                 GameObject pedObj = new GameObject(isCrossing ? $"CrossingPedestrian_{i + 1}" : $"Pedestrian_{i + 1}");
                 pedObj.transform.SetParent(container.transform);
                 SpriteRenderer sr = pedObj.AddComponent<SpriteRenderer>();
                 sr.sprite = personSprite;
-                sr.color = isCrossing ? new Color(1f, 0.92f, 0.35f, 1f) : jacketColors[i % jacketColors.Length];
-                sr.sortingOrder = isCrossing ? 6 : 5;
+                sr.color = isCrossing
+                    ? (isLevel3 ? new Color(1f, 0.90f, 0.25f, 1f) : new Color(1f, 0.72f, 0.20f, 1f))
+                    : jacketColors[i % jacketColors.Length];
+                sr.sortingOrder = isCrossing ? 7 : 6;
 
                 Vector3 startPos = basePos + sideOffset - walkAxis * 0.5f;
                 Vector3 endPos = basePos + sideOffset + walkAxis * 0.5f;
                 pedObj.transform.position = startPos;
-                pedObj.transform.localScale = new Vector3(0.86f, 0.86f, 1f);
+                pedObj.transform.localScale = isCrossing ? new Vector3(1.05f, 1.05f, 1f) : new Vector3(0.95f, 0.95f, 1f);
 
                 pedestrians.Add(new PedestrianAgent
                 {
@@ -217,7 +228,9 @@ namespace TaxiRush2D
                     Renderer = sr,
                     StartPos = startPos,
                     EndPos = endPos,
-                    Speed = isCrossing ? (0.34f + (i % 3) * 0.05f) : (0.25f + (i % 4) * 0.06f),
+                    Speed = isCrossing
+                        ? (isLevel3 ? 0.42f : 0.34f) + (i % 3) * 0.05f
+                        : 0.26f + (i % 4) * 0.06f,
                     Phase = i * 0.7f,
                     IsCrossing = isCrossing,
                     RespawnAt = 0f
@@ -229,7 +242,7 @@ namespace TaxiRush2D
         {
             bool checkPlayer = cachedPlayerTransform != null && (GameManager.Instance == null || GameManager.Instance.IsGameActive);
             Vector2 playerPos = checkPlayer ? (Vector2)cachedPlayerTransform.position : Vector2.zero;
-            const float hitSqrDist = 1.05f * 1.05f;
+            const float hitSqrDist = 1.15f * 1.15f;
 
             for (int i = 0; i < pedestrians.Count; i++)
             {
@@ -258,13 +271,14 @@ namespace TaxiRush2D
                 Vector3 dir = forward ? (ped.EndPos - ped.StartPos) : (ped.StartPos - ped.EndPos);
                 if (dir.sqrMagnitude > 0.001f)
                 {
-                    float angle = Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg - 90f;
+                    float strideWobble = Mathf.Sin(Time.time * 10f + ped.Phase) * 9f;
+                    float angle = Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg - 90f + strideWobble;
                     ped.Transform.rotation = Quaternion.Euler(0f, 0f, angle);
                 }
 
-                if (ped.IsCrossing && checkPlayer && ((Vector2)pos - playerPos).sqrMagnitude <= hitSqrDist)
+                if (checkPlayer && ((Vector2)pos - playerPos).sqrMagnitude <= hitSqrDist)
                 {
-                    ped.RespawnAt = Time.time + 3.0f;
+                    ped.RespawnAt = Time.time + 3.5f;
                     if (ped.Renderer != null) ped.Renderer.enabled = false;
                     pedestrians[i] = ped;
                     HandlePedestrianHit(pos);
@@ -274,30 +288,51 @@ namespace TaxiRush2D
 
         private void HandlePedestrianHit(Vector3 pos)
         {
-            GameManager.Instance?.DeductFare(25);
+            const int penalty = 35;
+            const float hpDamage = 12f;
+
+            GameManager.Instance?.DeductFare(penalty);
             GameManager.Instance?.ResetCombo();
+            GameManager.Instance?.AddWantedLevel(1);
             passengerManager?.NotifyCrash();
-            CameraFollow.Instance?.TriggerShake(0.28f, 0.35f);
+            passengerManager?.ReducePatience(5f);
+
+            if (cachedPlayerHealth == null && cachedPlayerTransform != null)
+            {
+                cachedPlayerHealth = cachedPlayerTransform.GetComponent<CarHealth>();
+            }
+            cachedPlayerHealth?.TakeDamage(hpDamage);
+
+            // Physical impact bump slows the taxi
+            if (cachedPlayerRb != null)
+            {
+                UnityCompat.SetVelocity(cachedPlayerRb, UnityCompat.GetVelocity(cachedPlayerRb) * 0.45f);
+            }
+
+            CameraFollow.Instance?.TriggerShake(0.32f, 0.42f);
             AudioManager.Instance?.PlayCrash();
 
-            const float alertSqrDist = 18f * 18f;
+            // Alert police! In Level 3 (or Wanted >= 2), nearby and distant patrols hunt you down.
+            int wanted = GameManager.Instance != null ? GameManager.Instance.WantedLevel : 1;
+            float alertSqrDist = wanted >= 2 ? 99999f : (24f * 24f);
             for (int i = 0; i < cachedPatrols.Length; i++)
             {
-                if (cachedPatrols[i] != null && ((Vector2)cachedPatrols[i].transform.position - (Vector2)pos).sqrMagnitude <= alertSqrDist)
+                if (cachedPatrols[i] != null &&
+                    ((Vector2)cachedPatrols[i].transform.position - (Vector2)pos).sqrMagnitude <= alertSqrDist)
                 {
-                    cachedPatrols[i].AlertPatrol();
+                    cachedPatrols[i].TriggerWantedChase(14f);
                 }
             }
 
             GameObject popup = new GameObject("PedestrianHitPopup");
-            popup.transform.position = pos + Vector3.up * 0.9f;
+            popup.transform.position = pos + Vector3.up * 0.95f;
             TextMesh tm = popup.AddComponent<TextMesh>();
-            tm.text = "-$25 PEDESTRIAN!";
+            tm.text = $"-${penalty}  -{Mathf.RoundToInt(hpDamage)}HP  PEDESTRIAN!";
             tm.anchor = TextAnchor.MiddleCenter;
             tm.alignment = TextAlignment.Center;
             tm.fontSize = 46;
             tm.characterSize = 0.08f;
-            tm.color = new Color(1f, 0.20f, 0.20f, 1f);
+            tm.color = new Color(1f, 0.18f, 0.18f, 1f);
             MeshRenderer mr = popup.GetComponent<MeshRenderer>();
             if (mr != null) mr.sortingOrder = 26;
             StartCoroutine(AnimatePenaltyPopup(popup, tm, tm.color));
@@ -446,17 +481,44 @@ namespace TaxiRush2D
             {
                 for (int x = 0; x < size; x++)
                 {
-                    float dx = (x - 15.5f) / 16f;
-                    float dy = (y - 15.5f) / 16f;
-                    bool inBody = (dx * dx) / 0.36f + (dy * dy) / 0.18f <= 1f;
-                    bool inHead = (dx * dx + dy * dy) <= 0.11f;
-                    if (inHead)
+                    float dx = (x - 15.5f) / 14f;
+                    float dy = (y - 15.5f) / 14f;
+                    // Hard drop shadow offset to lower-right
+                    float sdx = (x - 18.0f) / 14f;
+                    float sdy = (y - 13.0f) / 14f;
+                    bool inShadow = (sdx * sdx) / 0.50f + (sdy * sdy) / 0.28f <= 1f;
+
+                    float bodyEq = (dx * dx) / 0.48f + (dy * dy) / 0.22f;
+                    float headEq = dx * dx + (dy - 0.04f) * (dy - 0.04f);
+                    bool inBodyOutline = bodyEq <= 1.22f;
+                    bool inBody = bodyEq <= 1.0f;
+                    bool inHeadOutline = headEq <= 0.16f;
+                    bool inHead = headEq <= 0.115f;
+                    bool inHair = inHead && dy < -0.02f;
+
+                    if (inHair)
                     {
-                        pixels[y * size + x] = new Color(0.96f, 0.80f, 0.66f, 1f);
+                        pixels[y * size + x] = new Color(0.18f, 0.13f, 0.09f, 1f);
+                    }
+                    else if (inHead)
+                    {
+                        pixels[y * size + x] = new Color(0.96f, 0.80f, 0.64f, 1f);
+                    }
+                    else if (inHeadOutline)
+                    {
+                        pixels[y * size + x] = new Color(0.12f, 0.12f, 0.14f, 1f);
                     }
                     else if (inBody)
                     {
                         pixels[y * size + x] = Color.white;
+                    }
+                    else if (inBodyOutline)
+                    {
+                        pixels[y * size + x] = new Color(0.10f, 0.10f, 0.12f, 1f);
+                    }
+                    else if (inShadow)
+                    {
+                        pixels[y * size + x] = new Color(0f, 0f, 0f, 0.36f);
                     }
                     else
                     {
@@ -467,7 +529,7 @@ namespace TaxiRush2D
 
             personTexture.SetPixels(pixels);
             personTexture.Apply();
-            return Sprite.Create(personTexture, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 32f);
+            return Sprite.Create(personTexture, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 28f);
         }
 
         private Sprite BuildHeadlightSprite()

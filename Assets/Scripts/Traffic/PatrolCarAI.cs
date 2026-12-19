@@ -24,18 +24,18 @@ namespace TaxiRush2D
 
         [Header("Detection & Chase")]
         [SerializeField] private bool allowChase = true;
-        [SerializeField] private float detectionRadius = 8f;
-        [SerializeField] private float loseTargetRadius = 15.5f;
-        [SerializeField] private float outOfSightLoseTime = 2.8f;
-        [SerializeField] private float reEngageCooldown = 2.5f;
+        [SerializeField] private float detectionRadius = 11f;
+        [SerializeField] private float loseTargetRadius = 20f;
+        [SerializeField] private float outOfSightLoseTime = 4.2f;
+        [SerializeField] private float reEngageCooldown = 1.8f;
         [SerializeField] private float contactDamage = 18f;
-        [SerializeField] private float damageCooldown = 1.35f;
+        [SerializeField] private float damageCooldown = 1.15f;
 
         [Header("Obstacle Avoidance")]
-        [SerializeField] private float raycastDistance = 2.6f;
-        [SerializeField] private float stopDistance = 1.0f;
+        [SerializeField] private float raycastDistance = 3.8f;
+        [SerializeField] private float stopDistance = 1.1f;
         [SerializeField] private float raycastOriginOffset = 0.95f;
-        [SerializeField] private float whiskerAngle = 28f;
+        [SerializeField] private float whiskerAngle = 34f;
         [SerializeField] private LayerMask obstacleLayers = ~0;
 
         [Header("Audio")]
@@ -48,10 +48,12 @@ namespace TaxiRush2D
         private int currentWaypointIndex;
         private Rigidbody2D rb;
         private Collider2D ownCollider;
+        private Rigidbody2D playerRb;
         private float currentSpeed;
         private float lastDamageTime = -999f;
         private float lastSirenTime = -999f;
         private float chaseCooldownUntil = -999f;
+        private float forcedWantedUntil = -999f;
         private float outOfSightTimer;
         private Vector2 lastKnownPlayerPos;
 
@@ -91,6 +93,18 @@ namespace TaxiRush2D
             string sceneName = SceneManager.GetActiveScene().name;
             bool isNight = sceneName.Contains("Level3") || sceneName.Contains("Night");
             idleTailLightAlpha = isNight ? 0.22f : 0.05f;
+
+            // Level 3 night police are smarter, faster, and spot further
+            if (isNight)
+            {
+                patrolSpeed = Mathf.Max(patrolSpeed, 5.6f);
+                chaseSpeed = Mathf.Max(chaseSpeed, 9.5f);
+                detectionRadius = Mathf.Max(detectionRadius, 14f);
+                loseTargetRadius = Mathf.Max(loseTargetRadius, 24f);
+                outOfSightLoseTime = Mathf.Max(outOfSightLoseTime, 5.0f);
+                raycastDistance = Mathf.Max(raycastDistance, 4.4f);
+                turnSpeed = Mathf.Max(turnSpeed, 7.6f);
+            }
 
             CreateLightOverlays();
         }
@@ -181,7 +195,7 @@ namespace TaxiRush2D
         public void AlertPatrol()
         {
             if (!allowChase) return;
-            if (Time.time < chaseCooldownUntil) return;
+            if (Time.time < chaseCooldownUntil && Time.time >= forcedWantedUntil) return;
 
             if (!IsChasing)
             {
@@ -195,12 +209,27 @@ namespace TaxiRush2D
             }
         }
 
+        /// <summary>
+        /// Forces police pursuit after a serious offense (e.g., hitting a pedestrian),
+        /// overriding passive cooldowns for the given duration.
+        /// </summary>
+        public void TriggerWantedChase(float duration = 12f)
+        {
+            if (!allowChase) return;
+            forcedWantedUntil = Mathf.Max(forcedWantedUntil, Time.time + duration);
+            chaseCooldownUntil = -999f;
+            outOfSightTimer = 0f;
+            if (playerTarget != null) lastKnownPlayerPos = playerTarget.position;
+            AlertPatrol();
+        }
+
         private void TryResolvePlayerTarget()
         {
             GameObject playerObj = GameObject.FindGameObjectWithTag("Player");
             if (playerObj != null)
             {
                 playerTarget = playerObj.transform;
+                playerRb = playerObj.GetComponent<Rigidbody2D>();
             }
         }
 
@@ -255,8 +284,9 @@ namespace TaxiRush2D
                     outOfSightTimer += dt;
                 }
 
-                bool escapedDistance = loseTargetRadius > detectionRadius && sqrDist > loseTargetRadius * loseTargetRadius;
-                bool escapedSight = outOfSightTimer >= outOfSightLoseTime;
+                bool isForcedWanted = Time.time < forcedWantedUntil;
+                bool escapedDistance = !isForcedWanted && loseTargetRadius > detectionRadius && sqrDist > loseTargetRadius * loseTargetRadius;
+                bool escapedSight = !isForcedWanted && outOfSightTimer >= outOfSightLoseTime;
 
                 if (escapedDistance || escapedSight)
                 {
@@ -264,6 +294,10 @@ namespace TaxiRush2D
                 }
                 else
                 {
+                    if (isForcedWanted && playerTarget != null)
+                    {
+                        lastKnownPlayerPos = playerPos;
+                    }
                     PlaySirenIfReady(force: false);
                 }
             }
@@ -330,8 +364,19 @@ namespace TaxiRush2D
 
             if (IsChasing && playerTarget != null)
             {
-                destination = lastKnownPlayerPos;
-                baseSpeed = chaseSpeed;
+                // Predict where the player is heading so police intercept instead of trailing behind
+                Vector2 targetPos = lastKnownPlayerPos;
+                if (playerRb != null)
+                {
+                    Vector2 pVel = UnityCompat.GetVelocity(playerRb);
+                    float dist = Vector2.Distance(currentPos, playerTarget.position);
+                    float leadTime = Mathf.Clamp(dist / Mathf.Max(chaseSpeed, 1f) * 0.45f, 0f, 0.75f);
+                    targetPos = (Vector2)playerTarget.position + pVel * leadTime;
+                }
+                destination = Time.time < forcedWantedUntil || outOfSightTimer < 0.35f
+                    ? targetPos
+                    : lastKnownPlayerPos;
+                baseSpeed = Time.time < forcedWantedUntil ? chaseSpeed * 1.12f : chaseSpeed;
             }
             else if (patrolWaypoints != null && patrolWaypoints.Length > 0)
             {

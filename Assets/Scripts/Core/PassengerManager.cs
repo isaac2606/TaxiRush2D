@@ -234,6 +234,20 @@ namespace TaxiRush2D
             if (HasPassenger) hadCrashDuringRide = true;
         }
 
+        /// <summary>
+        /// Reduces remaining passenger patience (e.g., after hitting a pedestrian).
+        /// </summary>
+        public void ReducePatience(float seconds)
+        {
+            if (!HasPassenger || seconds <= 0f) return;
+            deliveryStartTime -= seconds;
+            if (!deliveryTimerExpired && (Time.time - deliveryStartTime > ActiveDeliveryTimeLimit))
+            {
+                deliveryTimerExpired = true;
+                GameManager.Instance?.ResetCombo();
+            }
+        }
+
         private void OnTriggerEnter2D(Collider2D other)
         {
             if (GameManager.Instance != null && !GameManager.Instance.IsGameActive) return;

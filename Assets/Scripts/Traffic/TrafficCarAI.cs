@@ -19,12 +19,12 @@ namespace TaxiRush2D
         [SerializeField] private float waypointReachDistance = 0.45f;
 
         [Header("Obstacle Detection & Deadlock Recovery")]
-        [SerializeField] private float raycastDistance = 2.6f;
-        [SerializeField] private float stopDistance = 1.05f;
+        [SerializeField] private float raycastDistance = 3.6f;
+        [SerializeField] private float stopDistance = 1.25f;
         [SerializeField] private float raycastOriginOffset = 0.9f;
-        [SerializeField] private float whiskerAngle = 24f;
-        [SerializeField] private float yieldBeforeRecoverTime = 0.85f;
-        [SerializeField] private float recoveryDuration = 1.05f;
+        [SerializeField] private float whiskerAngle = 28f;
+        [SerializeField] private float yieldBeforeRecoverTime = 0.65f;
+        [SerializeField] private float recoveryDuration = 0.95f;
         [SerializeField] private LayerMask obstacleLayers = ~0;
 
         [Header("Brake Lights")]
@@ -82,15 +82,17 @@ namespace TaxiRush2D
 
         private void Start()
         {
-            // Give each vehicle a natural cruise speed variation so sedans, trucks,
-            // and spawned extra traffic do not clump together in lockstep.
-            float factor = 1f + Random.Range(-speedVariance, speedVariance);
-            effectiveMoveSpeed = Mathf.Max(1.8f, moveSpeed * factor);
-            lastProgressPos = rb != null ? rb.position : (Vector2)transform.position;
-
             string sceneName = SceneManager.GetActiveScene().name;
             bool isNight = sceneName.Contains("Level3") || sceneName.Contains("Night");
-            idleTailLightAlpha = isNight ? 0.22f : 0.05f;
+            bool isDowntown = sceneName.Contains("Level2") || sceneName.Contains("Downtown");
+            float levelSpeedMult = isNight ? 1.28f : (isDowntown ? 1.08f : 0.84f);
+
+            // Give each vehicle a natural cruise speed variation scaled by level difficulty
+            float factor = 1f + Random.Range(-speedVariance, speedVariance);
+            effectiveMoveSpeed = Mathf.Max(2.0f, moveSpeed * factor * levelSpeedMult);
+            lastProgressPos = rb != null ? rb.position : (Vector2)transform.position;
+
+            idleTailLightAlpha = isNight ? 0.28f : 0.05f;
 
             if (enableBrakeLights)
             {

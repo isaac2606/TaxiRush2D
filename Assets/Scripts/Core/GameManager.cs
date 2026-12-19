@@ -31,7 +31,10 @@ namespace TaxiRush2D
         public int TotalPenalties { get; private set; }
         public float DamageTaken { get; private set; }
         public int ComboMultiplier { get; private set; } = 1;
+        public int WantedLevel { get; private set; }
         public bool IsGameActive { get; private set; } = true;
+
+        private float wantedCooldownTimer;
 
         public event Action<float> OnTimerUpdated;
         public event Action<int, int> OnFareUpdated;
@@ -52,6 +55,7 @@ namespace TaxiRush2D
             Instance = this;
             Time.timeScale = 1f;
             SyncLevelNumberFromScene();
+            ApplyLevelBalance();
 
             TimeRemaining = levelDurationSeconds;
             CurrentFare = 0;
@@ -60,6 +64,8 @@ namespace TaxiRush2D
             TotalPenalties = 0;
             DamageTaken = 0f;
             ComboMultiplier = 1;
+            WantedLevel = 0;
+            wantedCooldownTimer = 0f;
             IsGameActive = true;
         }
 
@@ -84,6 +90,16 @@ namespace TaxiRush2D
             {
                 hasBroadcastInitialState = true;
                 BroadcastFullState();
+            }
+
+            if (WantedLevel > 0)
+            {
+                wantedCooldownTimer -= Time.deltaTime;
+                if (wantedCooldownTimer <= 0f)
+                {
+                    WantedLevel = Mathf.Max(0, WantedLevel - 1);
+                    wantedCooldownTimer = WantedLevel > 0 ? 12f : 0f;
+                }
             }
 
             TimeRemaining -= Time.deltaTime;
@@ -118,9 +134,11 @@ namespace TaxiRush2D
             {
                 int clampedMaxCombo = Mathf.Max(1, maxComboMultiplier);
                 ComboMultiplier = Mathf.Min(ComboMultiplier + 1, clampedMaxCombo);
-                int totalAward = baseAmount * ComboMultiplier;
+                // Smooth additive tip scaling so levels remain engaging instead of ending in 2 deliveries
+                int tipBonus = (ComboMultiplier - 1) * 25;
+                int totalAward = baseAmount + tipBonus;
                 BaseFares += baseAmount;
-                TotalTips += Mathf.Max(0, totalAward - baseAmount);
+                TotalTips += tipBonus;
                 CurrentFare += totalAward;
 
                 if (fastDeliveryTimeBonus > 0f)
@@ -176,6 +194,17 @@ namespace TaxiRush2D
         }
 
         /// <summary>
+        /// Raises the player's Wanted Level (0-3) after hitting pedestrians or causing trouble.
+        /// Decays automatically after staying clean for ~12-16 seconds.
+        /// </summary>
+        public void AddWantedLevel(int delta = 1)
+        {
+            if (!IsGameActive || delta <= 0) return;
+            WantedLevel = Mathf.Clamp(WantedLevel + delta, 0, 3);
+            wantedCooldownTimer = 14f;
+        }
+
+        /// <summary>
         /// Resets the Speed Combo multiplier back to x1 when a passenger delivery timer expires.
         /// </summary>
         public void ResetCombo()
@@ -223,6 +252,25 @@ namespace TaxiRush2D
             else if (sceneName.Contains("Level3"))
             {
                 levelNumber = 3;
+            }
+        }
+
+        private void ApplyLevelBalance()
+        {
+            if (levelNumber == 1)
+            {
+                levelDurationSeconds = 150f;
+                targetFareQuota = 450;
+            }
+            else if (levelNumber == 2)
+            {
+                levelDurationSeconds = 165f;
+                targetFareQuota = 700;
+            }
+            else if (levelNumber == 3)
+            {
+                levelDurationSeconds = 180f;
+                targetFareQuota = 1000;
             }
         }
     }

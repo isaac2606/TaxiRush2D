@@ -465,40 +465,48 @@ namespace TaxiRush2D
                 nextPatrolRefreshTime = Time.unscaledTime + 2f;
             }
 
+            int wanted = GameManager.Instance != null ? GameManager.Instance.WantedLevel : 0;
             if (cachedPatrols == null || cachedPatrols.Length == 0)
             {
-                if (pursuitBadgeRoot.activeSelf) pursuitBadgeRoot.SetActive(false);
-                return;
+                if (wanted <= 0)
+                {
+                    if (pursuitBadgeRoot.activeSelf) pursuitBadgeRoot.SetActive(false);
+                    return;
+                }
             }
 
             bool anyChasing = false;
             bool anySpotted = false;
             Vector2 playerPos = boundTaxi != null ? (Vector2)boundTaxi.transform.position : Vector2.zero;
             bool hasPlayer = boundTaxi != null;
-            const float spottedSqrDist = 12f * 12f;
+            const float spottedSqrDist = 14f * 14f;
 
-            for (int i = 0; i < cachedPatrols.Length; i++)
+            if (cachedPatrols != null)
             {
-                PatrolCarAI p = cachedPatrols[i];
-                if (p == null) continue;
-                if (p.IsChasing)
+                for (int i = 0; i < cachedPatrols.Length; i++)
                 {
-                    anyChasing = true;
-                    break;
-                }
-                if (hasPlayer && ((Vector2)p.transform.position - playerPos).sqrMagnitude <= spottedSqrDist)
-                {
-                    anySpotted = true;
+                    PatrolCarAI p = cachedPatrols[i];
+                    if (p == null) continue;
+                    if (p.IsChasing)
+                    {
+                        anyChasing = true;
+                        break;
+                    }
+                    if (hasPlayer && ((Vector2)p.transform.position - playerPos).sqrMagnitude <= spottedSqrDist)
+                    {
+                        anySpotted = true;
+                    }
                 }
             }
 
             pursuitBadgeRoot.SetActive(true);
-            if (anyChasing)
+            if (anyChasing || wanted > 0)
             {
                 float pulse = 0.72f + 0.28f * Mathf.Sin(Time.unscaledTime * 14f);
                 pursuitBadgeBg.color = new Color(0.75f * pulse, 0.12f, 0.14f, 0.92f);
                 pursuitBadgeText.color = Color.white;
-                pursuitBadgeText.text = "PURSUIT!";
+                string stars = wanted > 0 ? " " + new string('*', wanted) : "";
+                pursuitBadgeText.text = (anyChasing ? "PURSUIT!" : "WANTED") + stars;
             }
             else if (anySpotted)
             {
