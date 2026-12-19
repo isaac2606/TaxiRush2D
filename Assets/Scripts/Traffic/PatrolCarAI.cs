@@ -44,7 +44,7 @@ namespace TaxiRush2D
 
         public bool IsChasing { get; private set; }
         public bool CanChase => allowChase;
-        public float BustProgressNormalized => Mathf.Clamp01(bustContactTimer / 1.0f);
+        public float BustProgressNormalized => Mathf.Clamp01(bustContactTimer / 1.5f);
 
         private int currentWaypointIndex;
         private Rigidbody2D rb;
@@ -55,6 +55,8 @@ namespace TaxiRush2D
         private float lastSirenTime = -999f;
         private float chaseCooldownUntil = -999f;
         private float forcedWantedUntil = -999f;
+        private float ramBackoffTimer;
+        private Vector2 ramBackoffDir;
         private float outOfSightTimer;
         private float bustContactTimer;
         private float lastPlayerContactTime = -999f;
@@ -86,6 +88,8 @@ namespace TaxiRush2D
             if (rb != null)
             {
                 rb.gravityScale = 0f;
+                // Keep patrol mass lighter than the taxi so police can never pin the player helplessly into a wall
+                rb.mass = Mathf.Min(rb.mass, 0.65f);
             }
         }
 
@@ -98,16 +102,21 @@ namespace TaxiRush2D
             bool isNight = sceneName.Contains("Level3") || sceneName.Contains("Night");
             idleTailLightAlpha = isNight ? 0.22f : 0.05f;
 
-            // Level 3 night police are smarter, faster, and spot further
+            // Level 3 night police are brisk and alert, yet always outdrivable with sharp turns or Nitro
             if (isNight)
             {
-                patrolSpeed = Mathf.Max(patrolSpeed, 5.6f);
-                chaseSpeed = Mathf.Max(chaseSpeed, 9.5f);
-                detectionRadius = Mathf.Max(detectionRadius, 14f);
-                loseTargetRadius = Mathf.Max(loseTargetRadius, 24f);
-                outOfSightLoseTime = Mathf.Max(outOfSightLoseTime, 5.0f);
-                raycastDistance = Mathf.Max(raycastDistance, 4.4f);
-                turnSpeed = Mathf.Max(turnSpeed, 7.6f);
+                patrolSpeed = Mathf.Clamp(patrolSpeed, 4.8f, 5.4f);
+                chaseSpeed = Mathf.Clamp(chaseSpeed, 7.8f, 8.4f);
+                detectionRadius = Mathf.Clamp(detectionRadius, 10f, 11.5f);
+                loseTargetRadius = Mathf.Clamp(loseTargetRadius, 18f, 20f);
+                outOfSightLoseTime = Mathf.Clamp(outOfSightLoseTime, 3.0f, 3.6f);
+                raycastDistance = Mathf.Max(raycastDistance, 4.2f);
+                turnSpeed = Mathf.Max(turnSpeed, 7.2f);
+            }
+            else
+            {
+                // Level 2 cruiser: thrilling pressure during Getaway, never unbeatable
+                chaseSpeed = Mathf.Min(chaseSpeed, 7.6f);
             }
 
             CreateLightOverlays();
@@ -387,6 +396,22 @@ namespace TaxiRush2D
             Vector2 destination;
             float baseSpeed;
 
+            if (ramBackoffTimer > 0f)
+            {
+                ramBackoffTimer -= dt;
+                // Back off cleanly away from the player after contact so police never pin the taxi into a wall
+                Vector2 pushVel = ramBackoffDir * (ramBackoffTimer > 0.45f ? 4.2f : 1.8f);
+                if (rb != null)
+                {
+                    UnityCompat.SetVelocity(rb, pushVel);
+                }
+                else
+                {
+                    transform.position += (Vector3)(pushVel * dt);
+                }
+                return;
+            }
+
             if (IsChasing && playerTarget != null)
             {
                 // Predict where the player is heading so police intercept instead of trailing behind
@@ -395,15 +420,15 @@ namespace TaxiRush2D
                 {
                     Vector2 pVel = UnityCompat.GetVelocity(playerRb);
                     float dist = Vector2.Distance(currentPos, playerTarget.position);
-                    float leadTime = Mathf.Clamp(dist / Mathf.Max(chaseSpeed, 1f) * 0.45f, 0f, 0.75f);
+                    float leadTime = Mathf.Clamp(dist / Mathf.Max(chaseSpeed, 1f) * 0.38f, 0f, 0.55f);
                     targetPos = (Vector2)playerTarget.position + pVel * leadTime;
                 }
                 destination = Time.time < forcedWantedUntil || outOfSightTimer < 0.35f
                     ? targetPos
                     : lastKnownPlayerPos;
                 bool isNightScene = SceneManager.GetActiveScene().name.Contains("Level3") || SceneManager.GetActiveScene().name.Contains("Night");
-                float forcedMinSpeed = isNightScene ? 10.2f : 9.6f;
-                baseSpeed = Time.time < forcedWantedUntil ? Mathf.Max(chaseSpeed * 1.12f, forcedMinSpeed) : chaseSpeed;
+                float forcedCapSpeed = isNightScene ? 8.6f : 7.8f;
+                baseSpeed = Time.time < forcedWantedUntil ? forcedCapSpeed : chaseSpeed;
             }
             else if (patrolWaypoints != null && patrolWaypoints.Length > 0)
             {
@@ -664,16 +689,21 @@ namespace TaxiRush2D
                 AlertPatrol();
             }
 
-            // Precise BUSTED check: >= 1.0s sustained contact while chasing a Getaway Suspect (past 3s boarding protection)
+            // Fair BUSTED check: requires >= 1.5s sustained contact while player is pinned/slow (< 2.5 units/s)
+            // If the player accelerates or boosts away, bust timer resets instead of punishing a glancing bump.
             if (IsChasing && cachedPassengerManager != null && cachedPassengerManager.CanBeBustedNow)
             {
-                lastPlayerContactTime = Time.time;
-                bustContactTimer += Time.fixedDeltaTime;
-                if (bustContactTimer >= 1.0f)
+                float playerSpeed = playerRb != null ? UnityCompat.GetVelocity(playerRb).magnitude : 0f;
+                if (playerSpeed < 2.8f)
                 {
-                    bustContactTimer = 0f;
-                    cachedPassengerManager.TriggerBusted();
-                    return;
+                    lastPlayerContactTime = Time.time;
+                    bustContactTimer += Time.fixedDeltaTime;
+                    if (bustContactTimer >= 1.5f)
+                    {
+                        bustContactTimer = 0f;
+                        cachedPassengerManager.TriggerBusted();
+                        return;
+                    }
                 }
             }
 
@@ -687,8 +717,13 @@ namespace TaxiRush2D
 
             if (carHealth != null)
             {
-                carHealth.TakeDamage(contactDamage);
+                carHealth.TakeDamage(Mathf.Min(contactDamage, 14f));
                 lastDamageTime = Time.time;
+
+                // Anti-pinning bounce: patrol car backs off briefly after hitting you so you always have room to escape
+                Vector2 awayFromPlayer = ((Vector2)transform.position - (Vector2)other.transform.position);
+                ramBackoffDir = awayFromPlayer.sqrMagnitude > 0.01f ? awayFromPlayer.normalized : -(Vector2)transform.up;
+                ramBackoffTimer = 0.85f;
             }
         }
 
