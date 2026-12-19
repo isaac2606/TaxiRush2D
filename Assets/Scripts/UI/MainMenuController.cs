@@ -20,8 +20,16 @@ namespace TaxiRush2D
         [SerializeField] private TMP_Text resetFeedbackText;
         [SerializeField] private TMP_Text totalStarsText;
 
-        private bool _confirmingReset;
-        private float _resetConfirmExpiry;
+        private GameObject audioSettingsModal;
+        private GameObject resetConfirmModal;
+        private GameObject generatedControlsModal;
+        private Slider masterVolSlider;
+        private Slider musicVolSlider;
+        private Slider sfxVolSlider;
+        private TMP_Text masterVolValue;
+        private TMP_Text musicVolValue;
+        private TMP_Text sfxVolValue;
+        private TMP_FontAsset cachedFont;
 
         private static readonly string[] LevelNames =
         {
@@ -38,7 +46,12 @@ namespace TaxiRush2D
             if (controlsPanel != null) controlsPanel.SetActive(false);
             if (resetFeedbackText != null) resetFeedbackText.gameObject.SetActive(false);
             AudioManager.Instance?.PlayMenuBGM();
+            if (levelStatusTexts != null && levelStatusTexts.Length > 0 && levelStatusTexts[0] != null)
+            {
+                cachedFont = levelStatusTexts[0].font;
+            }
             EnsureUnlockAllButton();
+            EnsureUtilityButtons();
             RefreshLevelSelectUI();
         }
 
@@ -159,20 +172,18 @@ namespace TaxiRush2D
         public void OnResetProgressClicked()
         {
             AudioManager.Instance?.PlayButtonClick();
-
-            if (!_confirmingReset || Time.unscaledTime > _resetConfirmExpiry)
+            EnsureResetConfirmModal();
+            if (resetConfirmModal != null)
             {
-                _confirmingReset = true;
-                _resetConfirmExpiry = Time.unscaledTime + 4f;
-                if (resetFeedbackText != null)
-                {
-                    resetFeedbackText.text = "Click Reset Save again within 4s to confirm!";
-                    resetFeedbackText.gameObject.SetActive(true);
-                }
-                return;
+                resetConfirmModal.SetActive(true);
             }
+        }
 
-            _confirmingReset = false;
+        private void ConfirmResetProgress()
+        {
+            AudioManager.Instance?.PlayButtonClick();
+            if (resetConfirmModal != null) resetConfirmModal.SetActive(false);
+
             SaveManager.Instance?.ResetAllProgress();
             RefreshLevelSelectUI();
 
@@ -183,22 +194,328 @@ namespace TaxiRush2D
             }
         }
 
+        private void CancelResetProgress()
+        {
+            AudioManager.Instance?.PlayButtonClick();
+            if (resetConfirmModal != null) resetConfirmModal.SetActive(false);
+        }
+
         public void ToggleControlsPanel()
         {
             AudioManager.Instance?.PlayButtonClick();
             if (controlsPanel != null)
             {
                 controlsPanel.SetActive(!controlsPanel.activeSelf);
+                return;
+            }
+            EnsureControlsModal();
+            if (generatedControlsModal != null)
+            {
+                generatedControlsModal.SetActive(!generatedControlsModal.activeSelf);
             }
         }
 
         public void CloseControlsPanel()
         {
             AudioManager.Instance?.PlayButtonClick();
-            if (controlsPanel != null)
+            if (controlsPanel != null) controlsPanel.SetActive(false);
+            if (generatedControlsModal != null) generatedControlsModal.SetActive(false);
+        }
+
+        public void ToggleAudioSettings()
+        {
+            AudioManager.Instance?.PlayButtonClick();
+            EnsureAudioSettingsModal();
+            if (audioSettingsModal == null) return;
+
+            bool show = !audioSettingsModal.activeSelf;
+            audioSettingsModal.SetActive(show);
+            if (show && AudioManager.Instance != null)
             {
-                controlsPanel.SetActive(false);
+                if (masterVolSlider != null) masterVolSlider.SetValueWithoutNotify(AudioManager.Instance.MasterVolume);
+                if (musicVolSlider != null) musicVolSlider.SetValueWithoutNotify(AudioManager.Instance.MusicVolume);
+                if (sfxVolSlider != null) sfxVolSlider.SetValueWithoutNotify(AudioManager.Instance.SfxVolume);
+                RefreshAudioValueLabels();
             }
+        }
+
+        private Canvas FindMenuCanvas()
+        {
+            Canvas canvas = GetComponentInParent<Canvas>();
+            if (canvas == null) canvas = UnityCompat.FindFirst<Canvas>();
+            return canvas;
+        }
+
+        private void EnsureUtilityButtons()
+        {
+            Canvas canvas = FindMenuCanvas();
+            if (canvas == null) return;
+
+            if (canvas.transform.Find("ControlsMenuButton") == null)
+            {
+                CreateCornerButton(canvas.transform, "ControlsMenuButton", "Controls", new Vector2(24f, 20f), new Vector2(140f, 40f),
+                    new Color(0.16f, 0.24f, 0.36f, 0.90f), Color.white, ToggleControlsPanel);
+            }
+            if (canvas.transform.Find("AudioSettingsButton") == null)
+            {
+                CreateCornerButton(canvas.transform, "AudioSettingsButton", "Audio", new Vector2(176f, 20f), new Vector2(130f, 40f),
+                    new Color(0.16f, 0.24f, 0.36f, 0.90f), new Color(0.55f, 0.90f, 1f, 1f), ToggleAudioSettings);
+            }
+        }
+
+        private Button CreateCornerButton(Transform parent, string name, string label, Vector2 bottomLeftOffset, Vector2 size,
+            Color bgColor, Color textColor, UnityEngine.Events.UnityAction onClick)
+        {
+            GameObject btnObj = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button));
+            btnObj.transform.SetParent(parent, false);
+            RectTransform rt = btnObj.GetComponent<RectTransform>();
+            rt.anchorMin = new Vector2(0f, 0f);
+            rt.anchorMax = new Vector2(0f, 0f);
+            rt.pivot = new Vector2(0f, 0f);
+            rt.anchoredPosition = bottomLeftOffset;
+            rt.sizeDelta = size;
+            btnObj.GetComponent<Image>().color = bgColor;
+
+            Button btn = btnObj.GetComponent<Button>();
+            btn.onClick.AddListener(onClick);
+            CreateLabel(btnObj.transform, label, 18, FontStyles.Bold, textColor, TextAlignmentOptions.Center, Vector2.zero, Vector2.one);
+            return btn;
+        }
+
+        private GameObject CreateModalBase(string name, string title, Vector2 size)
+        {
+            Canvas canvas = FindMenuCanvas();
+            if (canvas == null) return null;
+
+            GameObject backdrop = new GameObject(name, typeof(RectTransform), typeof(Image));
+            backdrop.transform.SetParent(canvas.transform, false);
+            RectTransform bRt = backdrop.GetComponent<RectTransform>();
+            bRt.anchorMin = Vector2.zero;
+            bRt.anchorMax = Vector2.one;
+            bRt.offsetMin = Vector2.zero;
+            bRt.offsetMax = Vector2.zero;
+            backdrop.GetComponent<Image>().color = new Color(0.02f, 0.04f, 0.08f, 0.78f);
+
+            GameObject panel = new GameObject("Panel", typeof(RectTransform), typeof(Image));
+            panel.transform.SetParent(backdrop.transform, false);
+            RectTransform pRt = panel.GetComponent<RectTransform>();
+            pRt.anchorMin = new Vector2(0.5f, 0.5f);
+            pRt.anchorMax = new Vector2(0.5f, 0.5f);
+            pRt.pivot = new Vector2(0.5f, 0.5f);
+            pRt.sizeDelta = size;
+            panel.GetComponent<Image>().color = new Color(0.09f, 0.13f, 0.20f, 0.97f);
+
+            TMP_Text header = CreateLabel(panel.transform, title, 28, FontStyles.Bold, new Color(1f, 0.86f, 0.22f, 1f),
+                TextAlignmentOptions.Center, new Vector2(0f, 1f), new Vector2(1f, 1f));
+            header.rectTransform.pivot = new Vector2(0.5f, 1f);
+            header.rectTransform.anchoredPosition = new Vector2(0f, -18f);
+            header.rectTransform.sizeDelta = new Vector2(-32f, 44f);
+
+            backdrop.SetActive(false);
+            return backdrop;
+        }
+
+        private void EnsureAudioSettingsModal()
+        {
+            if (audioSettingsModal != null) return;
+            audioSettingsModal = CreateModalBase("AudioSettingsModal", "AUDIO SETTINGS", new Vector2(520f, 340f));
+            if (audioSettingsModal == null) return;
+            Transform panel = audioSettingsModal.transform.Find("Panel");
+
+            AudioManager am = AudioManager.Instance;
+            float mVal = am != null ? am.MasterVolume : 1f;
+            float bgmVal = am != null ? am.MusicVolume : 1f;
+            float sfxVal = am != null ? am.SfxVolume : 1f;
+
+            masterVolSlider = CreateVolumeRow(panel, "Master", 55f, mVal, out masterVolValue, v =>
+            {
+                AudioManager.Instance?.SetMasterVolume(v);
+                RefreshAudioValueLabels();
+            });
+            musicVolSlider = CreateVolumeRow(panel, "Music", -5f, bgmVal, out musicVolValue, v =>
+            {
+                AudioManager.Instance?.SetMusicVolume(v);
+                RefreshAudioValueLabels();
+            });
+            sfxVolSlider = CreateVolumeRow(panel, "SFX", -65f, sfxVal, out sfxVolValue, v =>
+            {
+                AudioManager.Instance?.SetSfxVolume(v);
+                RefreshAudioValueLabels();
+            });
+
+            CreateModalButton(panel, "CloseAudioBtn", "Close", new Vector2(0f, -126f), new Vector2(170f, 44f),
+                new Color(0.24f, 0.34f, 0.48f, 1f), () =>
+                {
+                    AudioManager.Instance?.PlayButtonClick();
+                    audioSettingsModal.SetActive(false);
+                });
+            RefreshAudioValueLabels();
+        }
+
+        private Slider CreateVolumeRow(Transform panel, string label, float yOffset, float initialValue, out TMP_Text valueText,
+            UnityEngine.Events.UnityAction<float> onChanged)
+        {
+            TMP_Text lbl = CreateLabel(panel, label, 20, FontStyles.Bold, Color.white, TextAlignmentOptions.Left,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f));
+            lbl.rectTransform.anchoredPosition = new Vector2(-180f, yOffset);
+            lbl.rectTransform.sizeDelta = new Vector2(110f, 32f);
+
+            GameObject sliderObj = new GameObject($"{label}Slider", typeof(RectTransform), typeof(Slider));
+            sliderObj.transform.SetParent(panel, false);
+            RectTransform sRt = sliderObj.GetComponent<RectTransform>();
+            sRt.anchorMin = new Vector2(0.5f, 0.5f);
+            sRt.anchorMax = new Vector2(0.5f, 0.5f);
+            sRt.anchoredPosition = new Vector2(15f, yOffset);
+            sRt.sizeDelta = new Vector2(230f, 22f);
+
+            GameObject bgObj = new GameObject("Background", typeof(RectTransform), typeof(Image));
+            bgObj.transform.SetParent(sliderObj.transform, false);
+            RectTransform bgRt = bgObj.GetComponent<RectTransform>();
+            bgRt.anchorMin = new Vector2(0f, 0.25f);
+            bgRt.anchorMax = new Vector2(1f, 0.75f);
+            bgRt.offsetMin = Vector2.zero;
+            bgRt.offsetMax = Vector2.zero;
+            bgObj.GetComponent<Image>().color = new Color(0.18f, 0.24f, 0.34f, 1f);
+
+            GameObject fillArea = new GameObject("Fill Area", typeof(RectTransform));
+            fillArea.transform.SetParent(sliderObj.transform, false);
+            RectTransform faRt = fillArea.GetComponent<RectTransform>();
+            faRt.anchorMin = new Vector2(0f, 0.25f);
+            faRt.anchorMax = new Vector2(1f, 0.75f);
+            faRt.offsetMin = Vector2.zero;
+            faRt.offsetMax = Vector2.zero;
+
+            GameObject fillObj = new GameObject("Fill", typeof(RectTransform), typeof(Image));
+            fillObj.transform.SetParent(fillArea.transform, false);
+            RectTransform fRt = fillObj.GetComponent<RectTransform>();
+            fRt.offsetMin = Vector2.zero;
+            fRt.offsetMax = Vector2.zero;
+            fillObj.GetComponent<Image>().color = new Color(0.24f, 0.80f, 0.96f, 1f);
+
+            GameObject handleArea = new GameObject("Handle Slide Area", typeof(RectTransform));
+            handleArea.transform.SetParent(sliderObj.transform, false);
+            RectTransform haRt = handleArea.GetComponent<RectTransform>();
+            haRt.anchorMin = Vector2.zero;
+            haRt.anchorMax = Vector2.one;
+            haRt.offsetMin = Vector2.zero;
+            haRt.offsetMax = Vector2.zero;
+
+            GameObject handleObj = new GameObject("Handle", typeof(RectTransform), typeof(Image));
+            handleObj.transform.SetParent(handleArea.transform, false);
+            RectTransform hRt = handleObj.GetComponent<RectTransform>();
+            hRt.sizeDelta = new Vector2(20f, 26f);
+            Image handleImg = handleObj.GetComponent<Image>();
+            handleImg.color = new Color(1f, 0.88f, 0.25f, 1f);
+
+            Slider slider = sliderObj.GetComponent<Slider>();
+            slider.minValue = 0f;
+            slider.maxValue = 1f;
+            slider.fillRect = fRt;
+            slider.handleRect = hRt;
+            slider.targetGraphic = handleImg;
+            slider.SetValueWithoutNotify(initialValue);
+            slider.onValueChanged.AddListener(onChanged);
+
+            valueText = CreateLabel(panel, $"{Mathf.RoundToInt(initialValue * 100f)}%", 18, FontStyles.Bold,
+                new Color(0.85f, 0.92f, 1f, 1f), TextAlignmentOptions.Right, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f));
+            valueText.rectTransform.anchoredPosition = new Vector2(180f, yOffset);
+            valueText.rectTransform.sizeDelta = new Vector2(72f, 30f);
+
+            return slider;
+        }
+
+        private void RefreshAudioValueLabels()
+        {
+            if (masterVolValue != null && masterVolSlider != null)
+                masterVolValue.text = $"{Mathf.RoundToInt(masterVolSlider.value * 100f)}%";
+            if (musicVolValue != null && musicVolSlider != null)
+                musicVolValue.text = $"{Mathf.RoundToInt(musicVolSlider.value * 100f)}%";
+            if (sfxVolValue != null && sfxVolSlider != null)
+                sfxVolValue.text = $"{Mathf.RoundToInt(sfxVolSlider.value * 100f)}%";
+        }
+
+        private void EnsureControlsModal()
+        {
+            if (generatedControlsModal != null) return;
+            generatedControlsModal = CreateModalBase("ControlsModal", "DRIVING CONTROLS", new Vector2(560f, 380f));
+            if (generatedControlsModal == null) return;
+            Transform panel = generatedControlsModal.transform.Find("Panel");
+
+            string body =
+                "W / S  or  Up / Down    —    Accelerate / Brake & Reverse\n" +
+                "A / D  or  Left / Right  —    Steer\n" +
+                "Shift                            —    Nitro Boost\n" +
+                "Space                          —    Handbrake Drift\n" +
+                "H                                —    Taxi Horn\n" +
+                "Esc                              —    Pause / Resume\n" +
+                "F9                               —    Unlock All Levels (Demo)";
+
+            TMP_Text bodyTxt = CreateLabel(panel, body, 19, FontStyles.Normal, new Color(0.92f, 0.95f, 1f, 1f),
+                TextAlignmentOptions.Left, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f));
+            bodyTxt.rectTransform.anchoredPosition = new Vector2(0f, -2f);
+            bodyTxt.rectTransform.sizeDelta = new Vector2(490f, 220f);
+            bodyTxt.lineSpacing = 12f;
+
+            CreateModalButton(panel, "CloseControlsBtn", "Close", new Vector2(0f, -146f), new Vector2(170f, 44f),
+                new Color(0.24f, 0.34f, 0.48f, 1f), CloseControlsPanel);
+        }
+
+        private void EnsureResetConfirmModal()
+        {
+            if (resetConfirmModal != null) return;
+            resetConfirmModal = CreateModalBase("ResetConfirmModal", "RESET PROGRESS?", new Vector2(500f, 240f));
+            if (resetConfirmModal == null) return;
+            Transform panel = resetConfirmModal.transform.Find("Panel");
+
+            TMP_Text body = CreateLabel(panel, "Clear all saved fares, stars, and unlocked districts?\nThis cannot be undone.", 19,
+                FontStyles.Normal, new Color(0.92f, 0.94f, 0.98f, 1f), TextAlignmentOptions.Center,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f));
+            body.rectTransform.anchoredPosition = new Vector2(0f, 10f);
+            body.rectTransform.sizeDelta = new Vector2(440f, 80f);
+
+            CreateModalButton(panel, "ConfirmResetBtn", "Confirm Reset", new Vector2(-105f, -76f), new Vector2(180f, 44f),
+                new Color(0.80f, 0.18f, 0.20f, 1f), ConfirmResetProgress);
+            CreateModalButton(panel, "CancelResetBtn", "Cancel", new Vector2(105f, -76f), new Vector2(180f, 44f),
+                new Color(0.26f, 0.34f, 0.46f, 1f), CancelResetProgress);
+        }
+
+        private Button CreateModalButton(Transform parent, string name, string label, Vector2 anchoredPos, Vector2 size,
+            Color bgColor, UnityEngine.Events.UnityAction onClick)
+        {
+            GameObject btnObj = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button));
+            btnObj.transform.SetParent(parent, false);
+            RectTransform rt = btnObj.GetComponent<RectTransform>();
+            rt.anchorMin = new Vector2(0.5f, 0.5f);
+            rt.anchorMax = new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = anchoredPos;
+            rt.sizeDelta = size;
+            btnObj.GetComponent<Image>().color = bgColor;
+
+            Button btn = btnObj.GetComponent<Button>();
+            btn.onClick.AddListener(onClick);
+            CreateLabel(btnObj.transform, label, 18, FontStyles.Bold, Color.white, TextAlignmentOptions.Center, Vector2.zero, Vector2.one);
+            return btn;
+        }
+
+        private TMP_Text CreateLabel(Transform parent, string text, float fontSize, FontStyles style, Color color,
+            TextAlignmentOptions align, Vector2 anchorMin, Vector2 anchorMax)
+        {
+            GameObject obj = new GameObject("Text", typeof(RectTransform), typeof(TextMeshProUGUI));
+            obj.transform.SetParent(parent, false);
+            RectTransform rt = obj.GetComponent<RectTransform>();
+            rt.anchorMin = anchorMin;
+            rt.anchorMax = anchorMax;
+            rt.offsetMin = Vector2.zero;
+            rt.offsetMax = Vector2.zero;
+            TextMeshProUGUI tmp = obj.GetComponent<TextMeshProUGUI>();
+            if (cachedFont != null) tmp.font = cachedFont;
+            tmp.text = text;
+            tmp.fontSize = fontSize;
+            tmp.fontStyle = style;
+            tmp.alignment = align;
+            tmp.color = color;
+            tmp.raycastTarget = false;
+            return tmp;
         }
 
         public void OnQuitClicked()

@@ -12,6 +12,13 @@ namespace TaxiRush2D
         public static AudioManager Instance { get; private set; }
 
         private const float RushTimeThreshold = 20f;
+        private const string MasterVolKey = "TaxiRush2D_MasterVol";
+        private const string MusicVolKey = "TaxiRush2D_MusicVol";
+        private const string SfxVolKey = "TaxiRush2D_SfxVol";
+
+        public float MasterVolume { get; private set; } = 1f;
+        public float MusicVolume { get; private set; } = 1f;
+        public float SfxVolume { get; private set; } = 1f;
 
         [Header("Sources")]
         [SerializeField] private AudioSource bgmSource;
@@ -74,9 +81,44 @@ namespace TaxiRush2D
 
             Instance = this;
             DontDestroyOnLoad(gameObject);
+            LoadVolumeSettings();
             EnsureAudioSources();
             LoadDefaultClips();
             SceneManager.sceneLoaded += HandleSceneLoaded;
+        }
+
+        private void LoadVolumeSettings()
+        {
+            MasterVolume = Mathf.Clamp01(PlayerPrefs.GetFloat(MasterVolKey, 1f));
+            MusicVolume = Mathf.Clamp01(PlayerPrefs.GetFloat(MusicVolKey, 1f));
+            SfxVolume = Mathf.Clamp01(PlayerPrefs.GetFloat(SfxVolKey, 1f));
+            AudioListener.volume = MasterVolume;
+        }
+
+        public void SetMasterVolume(float value)
+        {
+            MasterVolume = Mathf.Clamp01(value);
+            AudioListener.volume = MasterVolume;
+            PlayerPrefs.SetFloat(MasterVolKey, MasterVolume);
+            PlayerPrefs.Save();
+        }
+
+        public void SetMusicVolume(float value)
+        {
+            MusicVolume = Mathf.Clamp01(value);
+            PlayerPrefs.SetFloat(MusicVolKey, MusicVolume);
+            PlayerPrefs.Save();
+            if (bgmSource != null)
+            {
+                bgmSource.volume = targetBgmVolume * MusicVolume;
+            }
+        }
+
+        public void SetSfxVolume(float value)
+        {
+            SfxVolume = Mathf.Clamp01(value);
+            PlayerPrefs.SetFloat(SfxVolKey, SfxVolume);
+            PlayerPrefs.Save();
         }
 
         private void Start()
@@ -200,7 +242,7 @@ namespace TaxiRush2D
         private void Update()
         {
             if (bgmSource == null) return;
-            float desired = Time.unscaledTime < duckUntilTime ? targetBgmVolume * 0.45f : targetBgmVolume;
+            float desired = (Time.unscaledTime < duckUntilTime ? targetBgmVolume * 0.45f : targetBgmVolume) * MusicVolume;
             bgmSource.volume = Mathf.MoveTowards(bgmSource.volume, desired, Time.unscaledDeltaTime * 1.8f);
         }
 
@@ -220,7 +262,7 @@ namespace TaxiRush2D
                 tickClip.SetData(data, 0);
             }
             EnsureAudioSources();
-            sfxSource.PlayOneShot(tickClip, 0.35f);
+            sfxSource.PlayOneShot(tickClip, 0.35f * SfxVolume);
         }
 
         public void PlayBGM(AudioClip clip, float volume = 0.5f)
@@ -230,12 +272,12 @@ namespace TaxiRush2D
             targetBgmVolume = Mathf.Clamp01(volume);
             if (bgmSource.clip == clip && bgmSource.isPlaying)
             {
-                bgmSource.volume = targetBgmVolume;
+                bgmSource.volume = targetBgmVolume * MusicVolume;
                 return;
             }
 
             bgmSource.clip = clip;
-            bgmSource.volume = targetBgmVolume;
+            bgmSource.volume = targetBgmVolume * MusicVolume;
             bgmSource.Play();
         }
 
@@ -243,7 +285,7 @@ namespace TaxiRush2D
         {
             if (clip == null) return;
             EnsureAudioSources();
-            sfxSource.PlayOneShot(clip, Mathf.Clamp01(volume));
+            sfxSource.PlayOneShot(clip, Mathf.Clamp01(volume * SfxVolume));
             if (clip != buttonClickClip)
             {
                 duckUntilTime = Time.unscaledTime + 0.35f;
