@@ -39,6 +39,8 @@ namespace TaxiRush2D
             public float Phase;
             public bool IsCrossing;
             public float RespawnAt;
+            public float ScaredUntil;
+            public Vector3 ScareTarget;
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -71,6 +73,52 @@ namespace TaxiRush2D
             CreateWaitingPassengerVisual();
             CreateTargetBayVisual();
             AttachVehicleHeadlights();
+            TaxiController.OnHornHonked += HandleHornHonked;
+        }
+
+        private void HandleHornHonked(Vector3 hornPos)
+        {
+            const float scareSqrDist = 6.5f * 6.5f;
+            int scaredCount = 0;
+
+            for (int i = 0; i < pedestrians.Count; i++)
+            {
+                PedestrianAgent ped = pedestrians[i];
+                if (ped.Transform == null || !ped.IsCrossing || ped.RespawnAt > 0f) continue;
+
+                Vector3 pedPos = ped.Transform.position;
+                if (((Vector2)pedPos - (Vector2)hornPos).sqrMagnitude > scareSqrDist) continue;
+
+                float dStart = (ped.StartPos - pedPos).sqrMagnitude;
+                float dEnd = (ped.EndPos - pedPos).sqrMagnitude;
+                ped.ScareTarget = dStart <= dEnd ? ped.StartPos : ped.EndPos;
+                ped.ScaredUntil = Time.time + 2.2f;
+                pedestrians[i] = ped;
+                scaredCount++;
+
+                SpawnQuickPopup(pedPos + Vector3.up * 0.7f, "WHOA!", new Color(1f, 0.92f, 0.25f, 1f));
+            }
+
+            if (scaredCount > 0)
+            {
+                GameManager.Instance?.RecordHornScare();
+            }
+        }
+
+        private void SpawnQuickPopup(Vector3 pos, string label, Color color)
+        {
+            GameObject popup = new GameObject("PedestrianScarePopup");
+            popup.transform.position = pos;
+            TextMesh tm = popup.AddComponent<TextMesh>();
+            tm.text = label;
+            tm.anchor = TextAnchor.MiddleCenter;
+            tm.alignment = TextAlignment.Center;
+            tm.fontSize = 42;
+            tm.characterSize = 0.075f;
+            tm.color = color;
+            MeshRenderer mr = popup.GetComponent<MeshRenderer>();
+            if (mr != null) mr.sortingOrder = 25;
+            StartCoroutine(AnimatePenaltyPopup(popup, tm, color));
         }
 
         private void Update()
@@ -263,15 +311,26 @@ namespace TaxiRush2D
                     }
                 }
 
-                float t = Mathf.PingPong(Time.time * ped.Speed + ped.Phase, 1f);
-                Vector3 pos = Vector3.Lerp(ped.StartPos, ped.EndPos, t);
-                ped.Transform.position = pos;
+                Vector3 pos;
+                Vector3 dir;
+                if (Time.time < ped.ScaredUntil)
+                {
+                    pos = Vector3.MoveTowards(ped.Transform.position, ped.ScareTarget, Time.deltaTime * 5.8f);
+                    ped.Transform.position = pos;
+                    dir = ped.ScareTarget - pos;
+                }
+                else
+                {
+                    float t = Mathf.PingPong(Time.time * ped.Speed + ped.Phase, 1f);
+                    pos = Vector3.Lerp(ped.StartPos, ped.EndPos, t);
+                    ped.Transform.position = pos;
+                    bool forward = Mathf.FloorToInt(Time.time * ped.Speed + ped.Phase) % 2 == 0;
+                    dir = forward ? (ped.EndPos - ped.StartPos) : (ped.StartPos - ped.EndPos);
+                }
 
-                bool forward = Mathf.FloorToInt(Time.time * ped.Speed + ped.Phase) % 2 == 0;
-                Vector3 dir = forward ? (ped.EndPos - ped.StartPos) : (ped.StartPos - ped.EndPos);
                 if (dir.sqrMagnitude > 0.001f)
                 {
-                    float strideWobble = Mathf.Sin(Time.time * 10f + ped.Phase) * 9f;
+                    float strideWobble = Mathf.Sin(Time.time * (Time.time < ped.ScaredUntil ? 18f : 10f) + ped.Phase) * 9f;
                     float angle = Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg - 90f + strideWobble;
                     ped.Transform.rotation = Quaternion.Euler(0f, 0f, angle);
                 }
@@ -582,6 +641,7 @@ namespace TaxiRush2D
 
         private void OnDestroy()
         {
+            TaxiController.OnHornHonked -= HandleHornHonked;
             if (personSprite != null) Destroy(personSprite);
             if (personTexture != null) Destroy(personTexture);
             if (headlightSprite != null) Destroy(headlightSprite);

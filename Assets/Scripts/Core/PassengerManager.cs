@@ -78,6 +78,13 @@ namespace TaxiRush2D
         private float boardingTimer;
         private bool hadCrashDuringRide;
 
+        [Header("Stunt Economy Caps (Per Fare)")]
+        [SerializeField] private int maxStuntCashPerFare = 45;
+        [SerializeField] private float maxStuntNitroPerFare = 15f;
+
+        private int fareStuntCashEarned;
+        private float fareStuntNitroEarned;
+
         private CircleCollider2D triggerZone;
         private SpriteRenderer zoneRenderer;
         private LineRenderer boardingRingRenderer;
@@ -297,6 +304,8 @@ namespace TaxiRush2D
             HasPassenger = true;
             boardingTimer = 0f;
             hadCrashDuringRide = false;
+            fareStuntCashEarned = 0;
+            fareStuntNitroEarned = 0f;
             grandmaOverSpeedTimer = 0f;
             IsGrandmaSmoothIntact = CurrentTrait == PassengerTrait.NervousGrandma;
             deliveryStartTime = Time.time;
@@ -368,6 +377,8 @@ namespace TaxiRush2D
             Vector3 bustPos = cachedPlayerTransform != null ? cachedPlayerTransform.position : transform.position;
             HasPassenger = false;
             boardingTimer = 0f;
+            fareStuntCashEarned = 0;
+            fareStuntNitroEarned = 0f;
             deliveryTimerExpired = false;
             hadCrashDuringRide = false;
             IsGrandmaSmoothIntact = false;
@@ -459,6 +470,45 @@ namespace TaxiRush2D
                 ActiveTarget = null;
                 UpdateZoneIndicatorVisual();
             }
+        }
+
+        /// <summary>
+        /// Central anti-farm stunt reward gate: only active while carrying a non-Grandma passenger,
+        /// capped at $45 cash and +15% Nitro per fare (shared with VIP excitement tips).
+        /// </summary>
+        public bool TryAwardStuntBonus(int requestedCash, float requestedNitro, string label, Vector3 worldPos, bool isNearMiss)
+        {
+            if (!HasPassenger) return false;
+            if (GameManager.Instance != null && !GameManager.Instance.IsGameActive) return false;
+            if (CurrentTrait == PassengerTrait.NervousGrandma) return false;
+
+            int remainingCash = Mathf.Max(0, maxStuntCashPerFare - fareStuntCashEarned);
+            float remainingNitro = Mathf.Max(0f, maxStuntNitroPerFare - fareStuntNitroEarned);
+            if (remainingCash <= 0 && remainingNitro <= 0.1f) return false;
+
+            int cashToAward = Mathf.Min(requestedCash, remainingCash);
+            float nitroToAward = Mathf.Min(requestedNitro, remainingNitro);
+
+            fareStuntCashEarned += cashToAward;
+            fareStuntNitroEarned += nitroToAward;
+
+            if (cashToAward > 0)
+            {
+                GameManager.Instance?.AddBonusFare(cashToAward);
+            }
+            if (nitroToAward > 0.1f && cachedTaxi != null)
+            {
+                cachedTaxi.AddNitro(nitroToAward);
+            }
+
+            if (isNearMiss) GameManager.Instance?.RecordNearMiss(cashToAward);
+            else GameManager.Instance?.RecordDrift(cashToAward);
+
+            string vipTag = CurrentTrait == PassengerTrait.ThrillVip ? "VIP " : "";
+            string cashText = cashToAward > 0 ? $" +${cashToAward}" : " +NITRO";
+            SpawnWorldAlertPopup(worldPos, $"{vipTag}{label}{cashText}", new Color(0.28f, 0.96f, 1f, 1f));
+            AudioManager.Instance?.PlayPickup();
+            return true;
         }
 
         public void NotifyCrash()

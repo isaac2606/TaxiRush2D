@@ -36,6 +36,10 @@ namespace TaxiRush2D
         public int GetawaysCompleted { get; private set; }
         public int BustedCount { get; private set; }
         public int PedestriansHit { get; private set; }
+        public int NearMissCount { get; private set; }
+        public int DriftCount { get; private set; }
+        public int HornScaresCount { get; private set; }
+        public int StuntEarnings { get; private set; }
         public bool IsGameActive { get; private set; } = true;
 
         private float wantedCooldownTimer;
@@ -73,6 +77,10 @@ namespace TaxiRush2D
             GetawaysCompleted = 0;
             BustedCount = 0;
             PedestriansHit = 0;
+            NearMissCount = 0;
+            DriftCount = 0;
+            HornScaresCount = 0;
+            StuntEarnings = 0;
             wantedCooldownTimer = 0f;
             IsGameActive = true;
         }
@@ -222,6 +230,9 @@ namespace TaxiRush2D
         public void RecordGetawayCompleted() => GetawaysCompleted++;
         public void RecordBusted() => BustedCount++;
         public void RecordPedestrianHit() => PedestriansHit++;
+        public void RecordNearMiss(int cashAwarded) { NearMissCount++; StuntEarnings += Mathf.Max(0, cashAwarded); }
+        public void RecordDrift(int cashAwarded) { DriftCount++; StuntEarnings += Mathf.Max(0, cashAwarded); }
+        public void RecordHornScare() => HornScaresCount++;
 
         /// <summary>
         /// Resets the Speed Combo multiplier back to x1 when a passenger delivery timer expires.

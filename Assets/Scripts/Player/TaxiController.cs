@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using UnityEngine;
 
 namespace TaxiRush2D
@@ -34,6 +35,18 @@ namespace TaxiRush2D
         private AudioSource engineSource;
         private AudioSource screechSource;
         private float lastHornTime = -5f;
+        private Texture2D hornRingTex;
+        private Sprite hornRingSprite;
+
+        // Cached stunt tracking (zero per-frame FindObjectsOfType)
+        private PassengerManager cachedPassengerManager;
+        private TrafficCarAI[] cachedTraffic = System.Array.Empty<TrafficCarAI>();
+        private PatrolCarAI[] cachedPatrols = System.Array.Empty<PatrolCarAI>();
+        private float nextVehicleCacheTime;
+        private float nextNearMissTime;
+        private int lastNearMissCarId = -1;
+        private float cleanDriftTimer;
+        private float nextDriftRewardTime;
 
         // Cached player input
         private float moveInput;
@@ -41,6 +54,7 @@ namespace TaxiRush2D
         private bool nitroInput;
         private bool handbrakeInput;
 
+        public static event Action<Vector3> OnHornHonked;
         public float MaxSpeed => maxSpeed;
         public float CurrentSpeed => rb != null ? UnityCompat.GetVelocity(rb).magnitude : 0f;
         public bool IsUsingNitro => nitroInput && currentNitro > 0.1f && Mathf.Abs(moveInput) > 0.05f;
@@ -154,7 +168,27 @@ namespace TaxiRush2D
 
         private void Start()
         {
+            cachedPassengerManager = UnityCompat.FindFirst<PassengerManager>();
+            RefreshStuntVehicleCaches();
             OnNitroChanged?.Invoke(NitroNormalized);
+        }
+
+        private void OnDestroy()
+        {
+            if (hornRingSprite != null) Destroy(hornRingSprite);
+            if (hornRingTex != null) Destroy(hornRingTex);
+        }
+
+        private void RefreshStuntVehicleCaches()
+        {
+            cachedTraffic = UnityCompat.FindAll<TrafficCarAI>();
+            cachedPatrols = UnityCompat.FindAll<PatrolCarAI>();
+            nextVehicleCacheTime = Time.time + 2.5f;
+        }
+
+        private void OnCollisionEnter2D(Collision2D collision)
+        {
+            cleanDriftTimer = 0f;
         }
 
         private void NotifyNitroChanged(float previousNitro)
@@ -173,6 +207,15 @@ namespace TaxiRush2D
             nitroInput = Input.GetKey(KeyCode.LeftShift)
                         || Input.GetKey(KeyCode.RightShift);
             handbrakeInput = Input.GetKey(KeyCode.Space);
+
+            // Responsive Horn Scare on H key (moved to Update so presses are never missed)
+            if (Input.GetKeyDown(KeyCode.H) && Time.time - lastHornTime > 0.5f && Time.timeScale > 0f)
+            {
+                lastHornTime = Time.time;
+                AudioManager.Instance?.PlayHorn();
+                SpawnHornWaveRing();
+                OnHornHonked?.Invoke(transform.position);
+            }
         }
 
         private void FixedUpdate()
@@ -235,15 +278,9 @@ namespace TaxiRush2D
 
             if (nitroTrail != null) nitroTrail.emitting = isNitroActive;
 
-            // Horn on H key
-            if (Input.GetKeyDown(KeyCode.H) && Time.time - lastHornTime > 0.45f)
-            {
-                lastHornTime = Time.time;
-                AudioManager.Instance?.PlayHorn();
-            }
-
             // Crisp speed-sensitive arcade steering (less twitchy at high speed)
             float speed = UnityCompat.GetVelocity(rb).magnitude;
+            UpdateStuntDetectors(speed);
             if (speed > 0.15f && Mathf.Abs(steerInput) > 0.05f)
             {
                 float lowSpeedRamp = Mathf.Clamp(speed / 3f, 0.45f, 1f);
@@ -275,6 +312,130 @@ namespace TaxiRush2D
         {
             currentNitro = Mathf.Clamp(currentNitro + amount, 0f, maxNitro);
             OnNitroChanged?.Invoke(NitroNormalized);
+        }
+
+        private void UpdateStuntDetectors(float speed)
+        {
+            if (cachedPassengerManager == null) cachedPassengerManager = UnityCompat.FindFirst<PassengerManager>();
+            if (cachedPassengerManager == null || !cachedPassengerManager.HasPassenger)
+            {
+                cleanDriftTimer = 0f;
+                return;
+            }
+            if (cachedPassengerManager.CurrentTrait == PassengerTrait.NervousGrandma)
+            {
+                cleanDriftTimer = 0f;
+                return;
+            }
+
+            if (Time.time >= nextVehicleCacheTime) RefreshStuntVehicleCaches();
+
+            // Clean Drift stunt: hold Space handbrake drift >= 0.6s at speed without crashing
+            if (handbrakeInput && speed > 3.5f && Mathf.Abs(steerInput) > 0.25f)
+            {
+                cleanDriftTimer += Time.fixedDeltaTime;
+                if (cleanDriftTimer >= 0.6f && Time.time >= nextDriftRewardTime)
+                {
+                    cleanDriftTimer = 0f;
+                    nextDriftRewardTime = Time.time + 2.0f;
+                    cachedPassengerManager.TryAwardStuntBonus(10, 5f, "CLEAN DRIFT!", transform.position, isNearMiss: false);
+                }
+            }
+            else
+            {
+                cleanDriftTimer = 0f;
+            }
+
+            // Near-Miss stunt: passing a DIFFERENT moving vehicle at >50% top speed within 2.1 units
+            if (speed >= maxSpeed * 0.50f && Time.time >= nextNearMissTime)
+            {
+                Vector2 myPos = rb.position;
+                Vector2 myVel = UnityCompat.GetVelocity(rb);
+                const float nearSqr = 2.1f * 2.1f;
+
+                if (CheckVehicleListForNearMiss(cachedTraffic, myPos, myVel, nearSqr)) return;
+                CheckVehicleListForNearMiss(cachedPatrols, myPos, myVel, nearSqr);
+            }
+        }
+
+        private bool CheckVehicleListForNearMiss<T>(T[] vehicles, Vector2 myPos, Vector2 myVel, float nearSqr) where T : Component
+        {
+            if (vehicles == null) return false;
+            for (int i = 0; i < vehicles.Length; i++)
+            {
+                T v = vehicles[i];
+                if (v == null) continue;
+                int id = v.GetInstanceID();
+                if (id == lastNearMissCarId) continue;
+
+                Vector2 delta = (Vector2)v.transform.position - myPos;
+                if (delta.sqrMagnitude > nearSqr || delta.sqrMagnitude < 0.35f) continue;
+
+                Rigidbody2D vRb = v.GetComponent<Rigidbody2D>();
+                if (vRb == null) continue;
+                Vector2 vVel = UnityCompat.GetVelocity(vRb);
+                // Must be a moving vehicle AND a real passing event (not pacing alongside at same velocity)
+                if (vVel.sqrMagnitude < 0.64f) continue;
+                if ((myVel - vVel).sqrMagnitude < 6.25f) continue;
+
+                lastNearMissCarId = id;
+                nextNearMissTime = Time.time + 1.5f;
+                cachedPassengerManager.TryAwardStuntBonus(15, 5f, "NEAR MISS!", transform.position, isNearMiss: true);
+                return true;
+            }
+            return false;
+        }
+
+        private void EnsureHornRingSprite()
+        {
+            if (hornRingSprite != null) return;
+            const int size = 64;
+            hornRingTex = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            {
+                filterMode = FilterMode.Bilinear
+            };
+            float c = (size - 1) * 0.5f;
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float r = Mathf.Sqrt((x - c) * (x - c) + (y - c) * (y - c)) / c;
+                    hornRingTex.SetPixel(x, y, (r >= 0.80f && r <= 0.98f) ? Color.white : Color.clear);
+                }
+            }
+            hornRingTex.Apply();
+            hornRingSprite = Sprite.Create(hornRingTex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), size);
+        }
+
+        private void SpawnHornWaveRing()
+        {
+            EnsureHornRingSprite();
+            GameObject ring = new GameObject("HornWaveRing");
+            ring.transform.position = transform.position;
+            SpriteRenderer sr = ring.AddComponent<SpriteRenderer>();
+            sr.sprite = hornRingSprite;
+            sr.sortingOrder = 14;
+            sr.color = new Color(1f, 0.90f, 0.28f, 0.85f);
+            StartCoroutine(AnimateHornRing(ring, sr));
+        }
+
+        private static IEnumerator AnimateHornRing(GameObject ring, SpriteRenderer sr)
+        {
+            const float duration = 0.38f;
+            float elapsed = 0f;
+            while (elapsed < duration && ring != null)
+            {
+                elapsed += Time.deltaTime;
+                float t = Mathf.Clamp01(elapsed / duration);
+                float scale = Mathf.Lerp(1.2f, 13.0f, t);
+                ring.transform.localScale = new Vector3(scale, scale, 1f);
+                if (sr != null)
+                {
+                    sr.color = new Color(1f, 0.90f, 0.28f, (1f - t) * 0.85f);
+                }
+                yield return null;
+            }
+            if (ring != null) Destroy(ring);
         }
     }
 }
