@@ -98,6 +98,9 @@ namespace TaxiRush2D
         // City Gazette star icons on WinPanel
         private Image[] winStarImages;
 
+        // Quota Reached pop-up window
+        private GameObject quotaPopupRoot;
+
         private int lastFare;
         private int lastQuota;
 
@@ -866,7 +869,62 @@ namespace TaxiRush2D
             if (fareText != null) fareText.color = new Color(1f, 0.86f, 0.22f, 1f);
             if (quotaBarFill != null) quotaBarFill.color = new Color(1f, 0.86f, 0.22f, 1f);
             AudioManager.Instance?.PlayStunt(1.25f);
-            ShowTransientHint("QUOTA MET! Press [ENTER] to Cash Out — or keep driving for 2★ / 3★!", 7.5f);
+            ShowQuotaReachedPopup();
+        }
+
+        private void ShowQuotaReachedPopup()
+        {
+            if (quotaPopupRoot == null)
+            {
+                quotaPopupRoot = new GameObject("QuotaReachedPopup", typeof(RectTransform), typeof(Image));
+                quotaPopupRoot.transform.SetParent(transform, false);
+                RectTransform rt = quotaPopupRoot.GetComponent<RectTransform>();
+                rt.anchorMin = new Vector2(0.5f, 1f);
+                rt.anchorMax = new Vector2(0.5f, 1f);
+                rt.pivot = new Vector2(0.5f, 1f);
+                rt.anchoredPosition = new Vector2(0f, -128f);
+                rt.sizeDelta = new Vector2(560f, 168f);
+
+                Image bg = quotaPopupRoot.GetComponent<Image>();
+                bg.sprite = ProceduralUiSprites.GetRoundedCardSprite(new Color(0.98f, 0.80f, 0.18f, 1f), new Color(0.07f, 0.10f, 0.16f, 0.96f));
+                bg.type = Image.Type.Sliced;
+                bg.color = Color.white;
+
+                CreateHudText(quotaPopupRoot.transform, "Title", "TARGET QUOTA REACHED!", 24, FontStyles.Bold,
+                    new Color(1f, 0.86f, 0.22f, 1f), TextAlignmentOptions.Center, new Vector2(0f, 1f), new Vector2(1f, 1f),
+                    new Vector2(20f, -48f), new Vector2(-20f, -14f));
+
+                CreateHudText(quotaPopupRoot.transform, "Body",
+                    "Press <b>[ENTER]</b> to finish the game & Cash Out — or keep driving for 2★ / 3★!",
+                    16, FontStyles.Normal, new Color(0.92f, 0.95f, 1f, 1f), TextAlignmentOptions.Center,
+                    new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(24f, -104f), new Vector2(-24f, -50f));
+
+                Button finishBtn = CreateSimpleButton(quotaPopupRoot.transform, "CashOutNowButton", "FINISH [ENTER]",
+                    new Vector2(-118f, 34f), new Vector2(214f, 40f), new Color(0.16f, 0.62f, 0.30f, 1f), () =>
+                    {
+                        AudioManager.Instance?.PlayButtonClick();
+                        quotaPopupRoot.SetActive(false);
+                        GameManager.Instance?.CashOut();
+                    });
+                RectTransform fRt = finishBtn.GetComponent<RectTransform>();
+                fRt.anchorMin = new Vector2(0.5f, 0f);
+                fRt.anchorMax = new Vector2(0.5f, 0f);
+                fRt.anchoredPosition = new Vector2(-118f, 34f);
+
+                Button keepBtn = CreateSimpleButton(quotaPopupRoot.transform, "KeepDrivingButton", "KEEP DRIVING",
+                    new Vector2(118f, 34f), new Vector2(204f, 40f), new Color(0.22f, 0.28f, 0.38f, 1f), () =>
+                    {
+                        AudioManager.Instance?.PlayButtonClick();
+                        quotaPopupRoot.SetActive(false);
+                    });
+                RectTransform kRt = keepBtn.GetComponent<RectTransform>();
+                kRt.anchorMin = new Vector2(0.5f, 0f);
+                kRt.anchorMax = new Vector2(0.5f, 0f);
+                kRt.anchoredPosition = new Vector2(118f, 34f);
+            }
+
+            quotaPopupRoot.SetActive(true);
+            quotaPopupRoot.transform.SetAsLastSibling();
         }
 
         private void HandleRushEventStarted(string title, float duration)
@@ -1337,6 +1395,7 @@ namespace TaxiRush2D
 
         public void ShowWinScreen()
         {
+            if (quotaPopupRoot != null) quotaPopupRoot.SetActive(false);
             Time.timeScale = 0f;
             SceneFlowManager.UpdateCursorState(true);
 
@@ -1356,12 +1415,12 @@ namespace TaxiRush2D
         {
             if (winPanel == null) return;
 
-            // Hide legacy HeaderText & shift buttons down slightly so Gazette card fits cleanly at 720p & 1080p
+            // Hide legacy HeaderText & shift buttons down cleanly below Gazette card at 720p & 1080p
             Transform oldHeader = winPanel.transform.Find("HeaderText");
             if (oldHeader != null) oldHeader.gameObject.SetActive(false);
-            ShiftButtonY(winPanel.transform, "NextLevelButton", -120f);
-            ShiftButtonY(winPanel.transform, "ReplayButton", -186f);
-            ShiftButtonY(winPanel.transform, "MainMenuButton", -252f);
+            ShiftButtonY(winPanel.transform, "NextLevelButton", -132f);
+            ShiftButtonY(winPanel.transform, "ReplayButton", -196f);
+            ShiftButtonY(winPanel.transform, "MainMenuButton", -260f);
 
             Transform existing = winPanel.transform.Find("CityGazetteCard");
             GameObject cardObj;
@@ -1376,8 +1435,8 @@ namespace TaxiRush2D
                 RectTransform cRt = cardObj.GetComponent<RectTransform>();
                 cRt.anchorMin = new Vector2(0.5f, 0.5f);
                 cRt.anchorMax = new Vector2(0.5f, 0.5f);
-                cRt.anchoredPosition = new Vector2(0f, 118f);
-                cRt.sizeDelta = new Vector2(680f, 340f);
+                cRt.anchoredPosition = new Vector2(0f, 96f);
+                cRt.sizeDelta = new Vector2(700f, 350f);
                 Image cardImg = cardObj.GetComponent<Image>();
                 cardImg.sprite = ProceduralUiSprites.GetRoundedCardSprite(new Color(0.16f, 0.14f, 0.12f, 1f), new Color(0.95f, 0.92f, 0.84f, 1f));
                 cardImg.type = Image.Type.Sliced;
@@ -1396,7 +1455,13 @@ namespace TaxiRush2D
                 CreateHudText(mast.transform, "MastText", "THE DAILY CABBY  —  SHIFT EDITION", 20, FontStyles.Bold,
                     new Color(1f, 0.88f, 0.36f, 1f), TextAlignmentOptions.Center, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
 
-                // 3 Visual Star Icons row
+                // Dedicated Headline text above stars
+                TMP_Text headlineTxt = CreateHudText(cardObj.transform, "GazetteHeadline", "", 22, FontStyles.Bold,
+                    new Color(0.48f, 0.31f, 0f, 1f), TextAlignmentOptions.Center, new Vector2(0f, 1f), new Vector2(1f, 1f),
+                    new Vector2(20f, -108f), new Vector2(-20f, -56f));
+                headlineTxt.outlineWidth = 0f;
+
+                // 3 Visual Star Icons row cleanly below headline
                 winStarImages = new Image[3];
                 for (int i = 0; i < 3; i++)
                 {
@@ -1405,7 +1470,7 @@ namespace TaxiRush2D
                     RectTransform sRt = sObj.GetComponent<RectTransform>();
                     sRt.anchorMin = new Vector2(0.5f, 1f);
                     sRt.anchorMax = new Vector2(0.5f, 1f);
-                    sRt.anchoredPosition = new Vector2((i - 1) * 66f, -138f);
+                    sRt.anchoredPosition = new Vector2((i - 1) * 68f, -142f);
                     sRt.sizeDelta = new Vector2(52f, 52f);
                     winStarImages[i] = sObj.GetComponent<Image>();
                     winStarImages[i].sprite = ProceduralUiSprites.GetStarSprite(false);
@@ -1428,12 +1493,13 @@ namespace TaxiRush2D
                 RectTransform sRt = winSummaryText.rectTransform;
                 sRt.anchorMin = new Vector2(0f, 0f);
                 sRt.anchorMax = new Vector2(1f, 1f);
-                sRt.offsetMin = new Vector2(20f, 14f);
-                sRt.offsetMax = new Vector2(-20f, -50f);
+                sRt.offsetMin = new Vector2(24f, 16f);
+                sRt.offsetMax = new Vector2(-24f, -178f);
                 winSummaryText.fontSize = 18;
                 winSummaryText.alignment = TextAlignmentOptions.Top;
                 winSummaryText.color = new Color(0.11f, 0.10f, 0.08f, 1f);
                 winSummaryText.outlineWidth = 0f;
+                winSummaryText.lineSpacing = 6f;
 
                 int bestFare = SaveManager.Instance != null ? SaveManager.Instance.GetBestFare(levelNum) : lastFare;
                 GameManager gm = GameManager.Instance;
@@ -1448,8 +1514,11 @@ namespace TaxiRush2D
                     : (stars == 2 ? $"3★ at ${Mathf.CeilToInt(lastQuota * 1.5f)}" : $"2★ at ${Mathf.CeilToInt(lastQuota * 1.25f)}");
 
                 string headline = BuildShiftWinHeadline(gm, stars);
+                Transform hlTf = cardObj.transform.Find("GazetteHeadline");
+                TMP_Text hlTmp = hlTf != null ? hlTf.GetComponent<TMP_Text>() : null;
+                if (hlTmp != null) hlTmp.text = $"\"{headline}\"";
+
                 winSummaryText.text =
-                    $"<size=22><color=#7A4F00><b>\"{headline}\"</b></color></size>\n\n\n\n" +
                     $"<b>Total Fare: ${lastFare} / ${lastQuota}</b>   (Best: ${bestFare}  •  {starHint})\n" +
                     $"Base Fares: ${baseFares}   |   Combo Tips: +${tips}   |   Stunts: +${stunts}\n" +
                     $"Penalties: -${penalties}   |   Damage: {dmg} HP   |   Time Left: {rem / 60:00}:{rem % 60:00}";
@@ -1530,6 +1599,7 @@ namespace TaxiRush2D
 
         public void ShowGameOverScreen(string reason)
         {
+            if (quotaPopupRoot != null) quotaPopupRoot.SetActive(false);
             Time.timeScale = 0f;
             SceneFlowManager.UpdateCursorState(true);
 

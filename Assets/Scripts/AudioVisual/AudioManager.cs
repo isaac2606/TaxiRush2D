@@ -28,8 +28,8 @@ namespace TaxiRush2D
         [SerializeField] private AudioClip menuBgmClip;
         [SerializeField] private AudioClip daytimeBgmClip;
         [SerializeField] private AudioClip nightRushBgmClip;
-        [SerializeField, Range(0f, 1f)] private float bgmVolume = 0.35f;
-        [SerializeField, Range(0f, 1f)] private float rushBgmVolume = 0.4f;
+        [SerializeField, Range(0f, 1f)] private float bgmVolume = 0.14f;
+        [SerializeField, Range(0f, 1f)] private float rushBgmVolume = 0.18f;
 
         [Header("SFX Clips")]
         [SerializeField] private AudioClip crashClip;
@@ -51,7 +51,7 @@ namespace TaxiRush2D
 
         private GameManager subscribedGameManager;
         private bool isRushMusic;
-        private float targetBgmVolume = 0.35f;
+        private float targetBgmVolume = 0.14f;
         private float duckUntilTime;
         private int lastTickSecond = -1;
         private AudioSource[] sfxPool;

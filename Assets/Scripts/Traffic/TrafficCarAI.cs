@@ -46,6 +46,7 @@ namespace TaxiRush2D
         private int recoverySide = 1;
         private Vector2 lastProgressPos;
         private float progressCheckTimer;
+        private float collisionCooldown;
 
         // Brake-light visuals
         private SpriteRenderer leftBrakeLight;
@@ -145,11 +146,58 @@ namespace TaxiRush2D
 
         private void Update()
         {
+            if (collisionCooldown > 0f) collisionCooldown -= Time.deltaTime;
             UpdateBrakeLights(Time.deltaTime);
             if (rb == null)
             {
                 StepMovement(Time.deltaTime);
             }
+        }
+
+        private void OnCollisionEnter2D(Collision2D collision)
+        {
+            HandleVehicleOrObstacleCollision(collision);
+        }
+
+        private void OnCollisionStay2D(Collision2D collision)
+        {
+            HandleVehicleOrObstacleCollision(collision);
+        }
+
+        private void HandleVehicleOrObstacleCollision(Collision2D collision)
+        {
+            if (collision == null || collisionCooldown > 0f || recoveryTimer > 0.15f) return;
+            Collider2D other = collision.collider;
+            if (other == null) return;
+            if (other.CompareTag("Player") || other.GetComponentInParent<TaxiController>() != null) return;
+
+            bool isOtherCar = other.GetComponentInParent<TrafficCarAI>() != null
+                              || other.GetComponentInParent<PatrolCarAI>() != null;
+
+            Vector2 toOther = (Vector2)other.bounds.center - (Vector2)transform.position;
+            float sideDot = Vector2.Dot(toOther, transform.right);
+            int awaySide = sideDot >= 0f ? -1 : 1; // negative recoverySide steers left, positive steers right
+
+            recoverySide = awaySide;
+            recoveryTimer = recoveryDuration;
+
+            if (isOtherCar)
+            {
+                int otherId = other.transform.root.GetInstanceID();
+                bool thisYields = transform.root.GetInstanceID() < otherId;
+                reverseTimer = thisYields ? 0.42f : 0f;
+                if (!thisYields)
+                {
+                    AdvanceWaypoint();
+                }
+            }
+            else
+            {
+                reverseTimer = 0.38f;
+            }
+
+            blockedTimer = 0f;
+            collisionCooldown = 0.55f;
         }
 
         private void FixedUpdate()
@@ -204,9 +252,9 @@ namespace TaxiRush2D
             float leftClear = SenseWhiskerClearance(RotateVector(forward, whiskerAngle));
             float rightClear = SenseWhiskerClearance(RotateVector(forward, -whiskerAngle));
 
-            // Base target speed from center obstacle sensor — never stall to 0 permanently in middle of road
+            // Base target speed from center obstacle sensor — stop cleanly if bumper-to-bumper until recovery triggers
             float targetSpeed = ComputeSpeedFromDistance(centerHitDist);
-            if (targetSpeed < effectiveMoveSpeed * 0.30f && recoveryTimer <= 0f)
+            if (centerHitDist > stopDistance * 0.65f && targetSpeed < effectiveMoveSpeed * 0.30f && recoveryTimer <= 0f)
             {
                 targetSpeed = effectiveMoveSpeed * 0.30f;
             }
@@ -252,7 +300,7 @@ namespace TaxiRush2D
 
                 if (blockedTimer >= yieldDelay)
                 {
-                    StartRecovery(leftClear, rightClear, centerHitCol, toTarget.magnitude);
+                    StartRecovery(leftClear, rightClear, centerHitCol, centerHitDist, toTarget.magnitude);
                 }
             }
             else
@@ -325,7 +373,7 @@ namespace TaxiRush2D
             }
         }
 
-        private void StartRecovery(float leftClear, float rightClear, Collider2D blocker, float distToWaypoint)
+        private void StartRecovery(float leftClear, float rightClear, Collider2D blocker, float centerHitDist, float distToWaypoint)
         {
             // Prefer steering toward the more open side; break ties toward right-hand lane
             if (Mathf.Abs(rightClear - leftClear) > 0.2f)
@@ -339,8 +387,19 @@ namespace TaxiRush2D
 
             recoveryTimer = recoveryDuration;
 
-            // Keep moving smoothly past obstacles rather than freezing or backing up endlessly into traffic behind
-            reverseTimer = (blocker == null && blockedTimer > yieldBeforeRecoverTime + 0.45f) ? 0.28f : 0f;
+            // Back up briefly when wedged against an obstacle or when this car yields in a nose-to-nose lock
+            bool isCarBlocker = blocker != null &&
+                                (blocker.GetComponentInParent<TrafficCarAI>() != null ||
+                                 blocker.GetComponentInParent<PatrolCarAI>() != null);
+            if (isCarBlocker)
+            {
+                bool thisYields = transform.root.GetInstanceID() < blocker.transform.root.GetInstanceID();
+                reverseTimer = thisYields ? 0.40f : 0f;
+            }
+            else
+            {
+                reverseTimer = (centerHitDist <= stopDistance * 0.85f || blockedTimer > yieldBeforeRecoverTime + 0.25f) ? 0.35f : 0f;
+            }
 
             // Advance waypoint cleanly if stalled so cars never sit frozen in the middle of a lane
             if (distToWaypoint < 3.6f || blockedTimer > yieldBeforeRecoverTime + 0.25f)

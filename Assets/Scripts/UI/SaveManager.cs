@@ -30,6 +30,20 @@ namespace TaxiRush2D
 
         private void Awake()
         {
+            // If attached to a shared scene object (e.g. MenuManagers), never DontDestroyOnLoad or Destroy(gameObject) it,
+            // otherwise MainMenuController & SceneFlowManager get leaked/destroyed on returning to MainMenu.
+            bool isSharedMenuObject = GetComponent<MainMenuController>() != null || GetComponent<SceneFlowManager>() != null;
+            if (isSharedMenuObject)
+            {
+                if (Instance == null)
+                {
+                    GameObject standalone = new GameObject("SaveManager");
+                    Instance = standalone.AddComponent<SaveManager>();
+                }
+                Destroy(this);
+                return;
+            }
+
             if (Instance != null && Instance != this)
             {
                 Destroy(gameObject);
