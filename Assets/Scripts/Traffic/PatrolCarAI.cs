@@ -71,6 +71,7 @@ namespace TaxiRush2D
         private int recoverySide = 1;
         private Vector2 lastProgressPos;
         private float progressCheckTimer;
+        private bool isPhysicallyStalled;
         private bool isBraking;
 
         // Visual overlays
@@ -348,10 +349,6 @@ namespace TaxiRush2D
                 }
                 else
                 {
-                    if (forcedActive && playerTarget != null)
-                    {
-                        lastKnownPlayerPos = playerPos;
-                    }
                     PlaySirenIfReady(force: false);
                 }
             }
@@ -388,24 +385,59 @@ namespace TaxiRush2D
         {
             if (patrolWaypoints == null || patrolWaypoints.Length == 0) return;
 
-            int bestIdx = (currentWaypointIndex + 1) % patrolWaypoints.Length;
-            float bestScore = float.MaxValue;
+            int bestClearIdx = -1;
+            float bestClearScore = float.MaxValue;
+            int bestFallbackIdx = (currentWaypointIndex + 1) % patrolWaypoints.Length;
+            float bestFallbackScore = float.MaxValue;
+
             for (int i = 0; i < patrolWaypoints.Length; i++)
             {
                 if (patrolWaypoints[i] == null) continue;
                 Vector2 wpPos = patrolWaypoints[i].position;
                 float distToMe = Vector2.Distance(currentPos, wpPos);
                 if (distToMe < 1.8f) continue;
-                // Prefer waypoints that bring the cruiser closer to the player along roads
+
                 float distToPlayer = Vector2.Distance(wpPos, targetPos);
                 float score = distToPlayer + distToMe * 0.45f;
-                if (score < bestScore)
+
+                if (HasClearPathToPoint(currentPos, wpPos))
                 {
-                    bestScore = score;
-                    bestIdx = i;
+                    if (score < bestClearScore)
+                    {
+                        bestClearScore = score;
+                        bestClearIdx = i;
+                    }
+                }
+                else if (score < bestFallbackScore)
+                {
+                    bestFallbackScore = score;
+                    bestFallbackIdx = i;
                 }
             }
-            currentWaypointIndex = bestIdx;
+            currentWaypointIndex = bestClearIdx >= 0 ? bestClearIdx : bestFallbackIdx;
+        }
+
+        private bool HasClearPathToPoint(Vector2 from, Vector2 to)
+        {
+            Vector2 delta = to - from;
+            float dist = delta.magnitude;
+            if (dist < 0.05f) return true;
+
+            RaycastHit2D[] hits = Physics2D.RaycastAll(from, delta / dist, dist, obstacleLayers);
+            for (int i = 0; i < hits.Length; i++)
+            {
+                Collider2D col = hits[i].collider;
+                if (col == null || col == ownCollider || col.isTrigger) continue;
+                if (col.transform.IsChildOf(transform)) continue;
+                if (col.CompareTag("Player")) continue;
+                if (col.GetComponentInParent<TrafficCarAI>() != null ||
+                    col.GetComponentInParent<PatrolCarAI>() != null)
+                {
+                    continue;
+                }
+                return false;
+            }
+            return true;
         }
 
         private bool HasLineOfSightToPlayer(Vector2 from, Vector2 to)
@@ -458,33 +490,49 @@ namespace TaxiRush2D
 
             if (IsChasing && playerTarget != null)
             {
-                // Predict where the player is heading so police intercept instead of trailing behind
-                Vector2 targetPos = lastKnownPlayerPos;
-                if (playerRb != null)
+                Vector2 playerPosNow = playerTarget.position;
+                bool hasDirectLos = HasLineOfSightToPlayer(currentPos, playerPosNow);
+                Vector2 targetPos = playerPosNow;
+                if (hasDirectLos && playerRb != null)
                 {
                     Vector2 pVel = UnityCompat.GetVelocity(playerRb);
-                    float dist = Vector2.Distance(currentPos, playerTarget.position);
+                    float dist = Vector2.Distance(currentPos, playerPosNow);
                     float leadTime = Mathf.Clamp(dist / Mathf.Max(chaseSpeed, 1f) * 0.38f, 0f, 0.55f);
-                    targetPos = (Vector2)playerTarget.position + pVel * leadTime;
+                    Vector2 predicted = playerPosNow + pVel * leadTime;
+                    // Only lead the target if the lead point itself isn't behind a building corner
+                    targetPos = HasClearPathToPoint(currentPos, predicted) ? predicted : playerPosNow;
                 }
-                bool forcedActive = Time.time < forcedWantedUntil;
-                if (forcedActive && outOfSightTimer > 0.45f && patrolWaypoints != null && patrolWaypoints.Length > 0)
+
+                if (hasDirectLos)
                 {
-                    // Navigate along patrol road waypoints toward the player instead of driving straight into buildings
+                    destination = targetPos;
+                }
+                else if (HasClearPathToPoint(currentPos, lastKnownPlayerPos) &&
+                         ((lastKnownPlayerPos - currentPos).sqrMagnitude > 1.8f * 1.8f))
+                {
+                    // Drive to the corner where the player was last seen
+                    destination = lastKnownPlayerPos;
+                }
+                else if (patrolWaypoints != null && patrolWaypoints.Length > 0)
+                {
+                    // Player is behind a building — route along unobstructed road waypoints instead of hitting the wall
                     Transform bestWp = patrolWaypoints[currentWaypointIndex];
-                    if (bestWp == null || ((Vector2)bestWp.position - currentPos).sqrMagnitude <= 1.8f * 1.8f)
+                    bool needNewWp = bestWp == null
+                        || ((Vector2)bestWp.position - currentPos).sqrMagnitude <= 1.8f * 1.8f
+                        || !HasClearPathToPoint(currentPos, bestWp.position)
+                        || isPhysicallyStalled;
+                    if (needNewWp)
                     {
-                        SelectBestRoadWaypointToward(currentPos, playerTarget.position);
+                        SelectBestRoadWaypointToward(currentPos, playerPosNow);
                         bestWp = patrolWaypoints[currentWaypointIndex];
                     }
-                    destination = bestWp != null ? (Vector2)bestWp.position : targetPos;
+                    destination = bestWp != null ? (Vector2)bestWp.position : lastKnownPlayerPos;
                 }
                 else
                 {
-                    destination = forcedActive || outOfSightTimer < 0.35f
-                        ? targetPos
-                        : lastKnownPlayerPos;
+                    destination = lastKnownPlayerPos;
                 }
+
                 bool isNightScene = SceneManager.GetActiveScene().name.Contains("Level3") || SceneManager.GetActiveScene().name.Contains("Night");
                 float forcedCapSpeed = isNightScene ? 8.6f : 7.8f;
                 baseSpeed = Time.time < forcedWantedUntil ? forcedCapSpeed : chaseSpeed;
@@ -555,17 +603,21 @@ namespace TaxiRush2D
                 }
             }
 
-            // Physical stall detection (e.g. corner snag or checkpoint cones)
+            // Physical stall detection (latched across FixedUpdate ticks so blockedTimer accumulates reliably)
             progressCheckTimer += dt;
-            bool physicallyStalled = false;
-            if (progressCheckTimer >= 0.35f)
+            if (progressCheckTimer >= 0.30f)
             {
-                physicallyStalled = Vector2.Distance(currentPos, lastProgressPos) < 0.14f;
+                isPhysicallyStalled = Vector2.Distance(currentPos, lastProgressPos) < 0.18f;
                 lastProgressPos = currentPos;
                 progressCheckTimer = 0f;
             }
 
-            bool isBlocked = (!hitIsPlayer && targetSpeed < baseSpeed * 0.25f) || physicallyStalled;
+            bool hitIsStaticWall = !hitIsPlayer && centerHitCol != null
+                && centerHitCol.GetComponentInParent<TrafficCarAI>() == null
+                && centerHitCol.GetComponentInParent<PatrolCarAI>() == null;
+            bool isBlocked = (!hitIsPlayer && targetSpeed < baseSpeed * 0.25f)
+                || (hitIsStaticWall && centerHitDist <= stopDistance * 1.15f)
+                || isPhysicallyStalled;
 
             if (recoveryTimer > 0f)
             {
@@ -575,13 +627,22 @@ namespace TaxiRush2D
             else if (isBlocked)
             {
                 blockedTimer += dt;
-                float threshold = IsChasing ? 0.55f : 0.9f;
+                float threshold = IsChasing ? 0.38f : 0.75f;
                 if (blockedTimer >= threshold)
                 {
-                    recoverySide = rightClear >= leftClear ? 1 : -1;
-                    recoveryTimer = IsChasing ? 1.05f : 0.85f;
-                    reverseTimer = physicallyStalled ? (IsChasing ? 0.55f : 0.38f) : 0f;
+                    float leftWide = SenseWhiskerClearance(RotateVector(forward, 75f));
+                    float rightWide = SenseWhiskerClearance(RotateVector(forward, -75f));
+                    recoverySide = (rightClear + rightWide) >= (leftClear + leftWide) ? 1 : -1;
+                    recoveryTimer = IsChasing ? 1.15f : 0.85f;
+                    reverseTimer = (isPhysicallyStalled || (hitIsStaticWall && centerHitDist <= stopDistance))
+                        ? (IsChasing ? 0.55f : 0.38f)
+                        : 0f;
                     blockedTimer = 0f;
+                    isPhysicallyStalled = false;
+                    if (IsChasing && playerTarget != null)
+                    {
+                        SelectBestRoadWaypointToward(currentPos, playerTarget.position);
+                    }
                 }
             }
             else
@@ -594,22 +655,25 @@ namespace TaxiRush2D
 
             if (recoveryTimer > 0f)
             {
-                steerOffsetDeg = -recoverySide * (IsChasing ? 68f : 52f);
+                steerOffsetDeg = -recoverySide * (IsChasing ? 84f : 56f);
                 if (reverseTimer > 0f)
                 {
-                    targetSpeed = -baseSpeed * 0.45f;
-                    steerOffsetDeg = recoverySide * (IsChasing ? 52f : 40f);
+                    targetSpeed = -baseSpeed * 0.50f;
+                    steerOffsetDeg = recoverySide * (IsChasing ? 58f : 40f);
                 }
                 else
                 {
-                    targetSpeed = Mathf.Max(targetSpeed, baseSpeed * 0.6f);
+                    targetSpeed = Mathf.Max(targetSpeed, baseSpeed * 0.65f);
                 }
             }
             else if (!hitIsPlayer && centerHitDist < raycastDistance)
             {
-                float sideBias = rightClear >= leftClear ? -1f : 1f;
+                float leftWide = SenseWhiskerClearance(RotateVector(forward, 75f));
+                float rightWide = SenseWhiskerClearance(RotateVector(forward, -75f));
+                float sideBias = (rightClear + rightWide) >= (leftClear + leftWide) ? -1f : 1f;
                 float urgency = 1f - Mathf.InverseLerp(stopDistance, raycastDistance, centerHitDist);
-                steerOffsetDeg = sideBias * urgency * (IsChasing ? 44f : 32f);
+                float maxAvoidAngle = hitIsStaticWall ? 88f : (IsChasing ? 44f : 32f);
+                steerOffsetDeg = sideBias * urgency * maxAvoidAngle;
             }
 
             float baseAngle = Mathf.Atan2(desiredDir.y, desiredDir.x) * Mathf.Rad2Deg - 90f;
