@@ -163,6 +163,18 @@ namespace TaxiRush2D
                 }
             }
 
+            // Keep Nitro & HP bars synced continuously so HUD never drifts from player state
+            if (boundTaxi == null) boundTaxi = UnityCompat.FindFirst<TaxiController>();
+            if (nitroBar == null)
+            {
+                Transform ns = transform.Find("StatusBarsPanel/NitroSlider");
+                if (ns != null) nitroBar = ns.GetComponent<Slider>();
+            }
+            if (boundTaxi != null && nitroBar != null)
+            {
+                nitroBar.value = boundTaxi.NitroNormalized;
+            }
+
             // Auto-fade bottom controls legend strip after 12s of active play
             if (controlsStripGroup != null && controlsStripGroup.gameObject.activeSelf && Time.timeScale > 0f)
             {
@@ -626,7 +638,7 @@ namespace TaxiRush2D
 
             CreateHudText(card.transform, "Title", $"LEVEL {lvl} — {subtitle}", 32, FontStyles.Bold, new Color(1f, 0.86f, 0.22f, 1f),
                 TextAlignmentOptions.Center, new Vector2(0f, 0.45f), new Vector2(1f, 1f), new Vector2(12f, 0f), new Vector2(-12f, -10f));
-            CreateHudText(card.transform, "Quota", $"QUOTA: ${quota}   •   PUSH FOR 2★ / 3★", 20, FontStyles.Bold, Color.white,
+            CreateHudText(card.transform, "Quota", $"QUOTA: ${quota}   |   PUSH FOR 2-STAR / 3-STAR", 20, FontStyles.Bold, Color.white,
                 TextAlignmentOptions.Center, new Vector2(0f, 0f), new Vector2(1f, 0.48f), new Vector2(12f, 10f), new Vector2(-12f, 0f));
 
             // Slide in (0.3s), hold (1.4s), fade out (0.35s) = ~2.05s crisp title card
@@ -895,7 +907,7 @@ namespace TaxiRush2D
                     new Vector2(20f, -48f), new Vector2(-20f, -14f));
 
                 CreateHudText(quotaPopupRoot.transform, "Body",
-                    "Press <b>[ENTER]</b> to finish the game & Cash Out — or keep driving for 2★ / 3★!",
+                    "Press <b>[ENTER]</b> to finish the game & Cash Out — or keep driving for 2-STAR / 3-STAR!",
                     16, FontStyles.Normal, new Color(0.92f, 0.95f, 1f, 1f), TextAlignmentOptions.Center,
                     new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(24f, -104f), new Vector2(-24f, -50f));
 
@@ -1072,7 +1084,7 @@ namespace TaxiRush2D
             if (rushActive)
             {
                 int sec = Mathf.CeilToInt(gm.RushEventRemaining);
-                rideMeterText.text = $"★ 2x RUSH ({sec}s) ★";
+                rideMeterText.text = $"* 2x RUSH ({sec}s) *";
                 rideMeterText.color = new Color(1f, 0.88f, 0.18f, 1f);
             }
             else if (quotaMet)
@@ -1223,7 +1235,7 @@ namespace TaxiRush2D
                 float pulse = 0.72f + 0.28f * Mathf.Sin(Time.unscaledTime * 14f);
                 pursuitBadgeBg.color = new Color(0.75f * pulse, 0.12f, 0.14f, 0.92f);
                 pursuitBadgeText.color = Color.white;
-                string stars = wanted > 0 ? " " + new string('★', wanted) : "";
+                string stars = wanted > 0 ? " " + new string('*', wanted) : "";
                 pursuitBadgeText.text = (anyChasing ? "PURSUIT!" : "WANTED") + stars;
             }
             else
@@ -1383,6 +1395,17 @@ namespace TaxiRush2D
             if (nitroBar != null) nitroBar.value = Mathf.Clamp01(normalizedNitro);
         }
 
+        private void HideGameplayOverlaysForEndScreen()
+        {
+            if (quotaPopupRoot != null) quotaPopupRoot.SetActive(false);
+            if (passengerCardRoot != null) passengerCardRoot.SetActive(false);
+            if (hintBannerRoot != null) hintBannerRoot.SetActive(false);
+            if (pursuitBadgeRoot != null) pursuitBadgeRoot.SetActive(false);
+            if (offscreenIndicatorRect != null) offscreenIndicatorRect.gameObject.SetActive(false);
+            if (controlsStripGroup != null) controlsStripGroup.gameObject.SetActive(false);
+            if (pursuitEdgeFlash != null) pursuitEdgeFlash.color = Color.clear;
+        }
+
         public void SetPausePanelVisible(bool visible)
         {
             if (!visible)
@@ -1395,7 +1418,7 @@ namespace TaxiRush2D
 
         public void ShowWinScreen()
         {
-            if (quotaPopupRoot != null) quotaPopupRoot.SetActive(false);
+            HideGameplayOverlaysForEndScreen();
             Time.timeScale = 0f;
             SceneFlowManager.UpdateCursorState(true);
 
@@ -1511,7 +1534,7 @@ namespace TaxiRush2D
                 int dmg = gm != null ? Mathf.RoundToInt(gm.DamageTaken) : 0;
                 string starHint = stars >= 3
                     ? "MAX 3 STARS!"
-                    : (stars == 2 ? $"3★ at ${Mathf.CeilToInt(lastQuota * 1.5f)}" : $"2★ at ${Mathf.CeilToInt(lastQuota * 1.25f)}");
+                    : (stars == 2 ? $"3-STAR at ${Mathf.CeilToInt(lastQuota * 1.5f)}" : $"2-STAR at ${Mathf.CeilToInt(lastQuota * 1.25f)}");
 
                 string headline = BuildShiftWinHeadline(gm, stars);
                 Transform hlTf = cardObj.transform.Find("GazetteHeadline");
@@ -1599,7 +1622,7 @@ namespace TaxiRush2D
 
         public void ShowGameOverScreen(string reason)
         {
-            if (quotaPopupRoot != null) quotaPopupRoot.SetActive(false);
+            HideGameplayOverlaysForEndScreen();
             Time.timeScale = 0f;
             SceneFlowManager.UpdateCursorState(true);
 

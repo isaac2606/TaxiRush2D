@@ -416,14 +416,7 @@ namespace TaxiRush2D
             {
                 UnityCompat.SetLinearDrag(rb, 0.8f);
                 float accel = moveInput > 0f ? acceleration : reverseAcceleration;
-                if (isNitroActive && !wasNitroActive && Time.time - lastNitroSfxTime > 0.65f)
-            {
-                lastNitroSfxTime = Time.time;
-                AudioManager.Instance?.PlayNitro();
-            }
-            wasNitroActive = isNitroActive;
-
-            if (isNitroActive) accel *= nitroMultiplier;
+                if (isNitroActive) accel *= nitroMultiplier;
 
                 // Extra braking power when pressing opposite direction
                 if ((moveInput > 0f && forwardSpeed < -0.2f) || (moveInput < 0f && forwardSpeed > 0.2f))

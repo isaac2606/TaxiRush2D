@@ -19,8 +19,17 @@ namespace TaxiRush2D
         private Texture2D lampGlowTex;
         private Sprite lampGlowSprite;
 
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-        private static void OnAfterSceneLoad()
+        private static bool sceneHookRegistered;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        private static void RegisterSceneHook()
+        {
+            if (sceneHookRegistered) return;
+            sceneHookRegistered = true;
+            SceneManager.sceneLoaded += OnSceneLoaded;
+        }
+
+        private static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
         {
             if (UnityCompat.FindFirst<GameManager>() == null) return;
             if (UnityCompat.FindFirst<LevelAtmosphere>() != null) return;
@@ -142,7 +151,7 @@ namespace TaxiRush2D
 
             BoxCollider2D trig = padObj.AddComponent<BoxCollider2D>();
             trig.isTrigger = true;
-            trig.size = new Vector2(4.2f, 2.6f);
+            trig.size = new Vector2(5.2f, 3.4f);
 
             SpriteRenderer sr = padObj.AddComponent<SpriteRenderer>();
             sr.sprite = BuildPitStopPadSprite();

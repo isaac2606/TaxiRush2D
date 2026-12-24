@@ -11,7 +11,7 @@
 ---
 
 ## 1. Assigned Responsibilities
-- Set up and manage the shared Unity `6000.6.12f1` project repository, folder structure (`Scenes`, `Scripts`, `Prefabs`, `Art`, `Audio`), `.gitignore`, Build Settings, and branch workflow.
+- Set up and manage the shared Unity `2022.3.62f1` LTS project repository (migrated from Unity 6 via `UnityCompat.cs` for lab compatibility), folder structure (`Scenes`, `Scripts`, `Prefabs`, `Art`, `Audio`, `Resources`), `.gitignore`, Build Settings, and branch workflow.
 - Design and implement all game menus, scene navigation, and pause state management (`MainMenu`, Level Select, Pause, Win, Game Over, Restart).
 - Implement the event-driven In-Game HUD (`Timer`, `Fare/Quota`, `Combo`, `Car HP` bar, `Nitro` bar, `Level Title`).
 - Implement persistent level unlocks, Best Fare storage, and 1–3 Star ratings (`SaveManager.cs` using `PlayerPrefs`).
@@ -30,14 +30,16 @@
 | Scene navigation, `Esc` pause/resume, cursor visibility management, automatic per-scene BGM & UI click SFX | `Assets/Scripts/UI/SceneFlowManager.cs` | Done | Commits `2fb4682`, `6739209`, `8af34cd` |
 | Persistent level unlock, 2-click Reset Save confirmation & 1–3 Star rating system (`PlayerPrefs`) | `Assets/Scripts/UI/SaveManager.cs`, `Assets/Scripts/UI/MainMenuController.cs` | Done | Commits `87b7954`, `e1dce4b`, `6739209`, `8af34cd` |
 | Live 2D Minimap camera with north-up lock & yellow/green/cyan radar markers | `Assets/Prefabs/MinimapCamera.prefab`, `Assets/Scripts/UI/MinimapController.cs`, `Assets/Art/UI/MinimapRenderTexture.renderTexture` | Done | Commits `7750bd7`, `4b549c9`, `07944f4` |
-| Upgraded 4x HD transparent top-down vehicle sprites, widened Level 1–3 camera `orthographicSize` (`11.5`), & integrated branches into `main` | `Assets/Art/Sprites/Cars/*.png`, `Level1_Suburbs.unity`, `Level2_Downtown.unity`, `Level3_Night.unity` | Done | Commits `e33ca39`, `91afff0`, `857282c`, `07944f4`, `24add00` |
+| Upgraded 4x HD transparent top-down vehicle sprites, widened camera framing (`10.5` ortho), & integrated teammate branches into `main` | `Assets/Art/Sprites/Cars/*.png`, `CameraFollow.cs`, `Level1_Suburbs.unity`, `Level2_Downtown.unity`, `Level3_Night.unity` | Done | Commits `e33ca39`, `91afff0`, `857282c`, `07944f4`, `24add00` |
+| Unity `2022.3.62f1` LTS migration, 4 Passenger Personalities, 3 simultaneous waiting fares, anti-farm stunt & Near-Miss streak economy, 15s `2×` Rush Event, Horn Scare, and `NE_GasStation` Pit Stop | `UnityCompat.cs`, `GameManager.cs`, `PassengerManager.cs`, `ObjectiveArrow.cs`, `TaxiController.cs`, `AmbientCityPopulator.cs` | Done | Commits `3737a86`, `99e8e44`, `6f291e6`, `76facfb`, `c589c97`, `3317a7a` |
+| Visual & UX overhaul: cohesive procedural tilemaps & landmark repaints, `LevelAtmosphere.cs`, `DropShadow.cs`, `WorldPopup.cs`, 9-sliced Arcade Taxi Meter, Comms Card, cream-newsprint City Gazette with animated stars, anti-pinning police & anti-stall traffic AI, and verified standalone Win64 `.exe`/`.zip` builds | `Assets/Art/Tilemaps/*.png`, `Assets/Resources/VFX/*.png`, `ProceduralUiSprites.cs`, `UIManager.cs`, `LevelAtmosphere.cs`, `PatrolCarAI.cs`, `TrafficCarAI.cs`, `Builds/TaxiRush2D_Win64.zip` | Done | Commits `cee72a1`, `f7a56e4`, `c589c97`, `3317a7a`, `7060c8f` |
 
 *(Attach 2–4 dated Unity Editor / Play Mode screenshots of `MainMenu.unity`, `HUDCanvas.prefab`, and `Level1_Suburbs` Minimap here before exporting to PDF.)*
 
 ---
 
 ## 3. Contribution to Testing & Group Report
-- **Testing & Cross-Branch Code Review:** Verified clean Unity `6000.6.12f1` batch-mode compilation after every major branch merge (`Exit Code 0`). Caught and fixed an event-unbinding and `Start()` execution-order sync bug in `UIManager.cs` (`T06`), and logged three cross-branch integration issues in `Docs/TestingTable.md` (`T07` FareBonus combo reset, `T08` patrol collision double damage, `T09` `PlaySiren()` fallback — later resolved by Ahmed).
+- **Testing & Cross-Branch Code Review:** Verified clean Unity `2022.3.62f1` LTS batch-mode compilation and standalone Win64 `.exe` builds (`0` errors, `0` warnings, `0` shader issues) after every major merge up to `7060c8f`. Caught and fixed `UIManager.cs` event-unbinding (`T06`), logged cross-branch integration issues (`T07–T09`), and implemented/verified `T10–T18` (personalities, stunts, Horn Scare, push-your-luck 2★/3★ quota, pink particle fix, resolution scaling, and visual/UI polish).
 - **Report Sections Prepared:** Section 1 (Game Overview), Section 2.3 (UI, Minimap & Save/Star Design), Section 4.1–4.2 (Engine Architecture & UI/Save/Minimap Implementation), Section 7 (Team Contribution Record), and final PDF/ZIP compilation.
 
 ---

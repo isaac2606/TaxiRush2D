@@ -17,7 +17,7 @@
 - **Assessment Title:** Group Assignment 2: 2D Game Development
 - **Group Name:** `[Insert Group Name]`
 - **Game Title:** Taxi Rush 2D
-- **Submission Date:** 18 December 2026
+- **Submission Date:** 25 December 2026
 
 | No. | Full Name | Student ID | Role |
 | :---: | :--- | :--- | :--- |
@@ -30,10 +30,10 @@
 ---
 
 ## 1. Game Overview *(Owner: Mohamed Ishak Sakkej)*
-- **1.1 Title & Genre:** Taxi Rush 2D — 2D Top-Down Arcade Driving / Time-Management Game
-- **1.2 Target Audience:** `[Describe age group & player profile]`
-- **1.3 Game Concept & Visual Identity:** `[Explain the 3-district city rush concept and what makes it distinct beyond a basic tutorial]`
-- **1.4 Game Objective:** `[Pick up passengers, follow the objective arrow & minimap, earn Speed Combo Tips, beat the fare quota before time runs out while keeping Car HP above 0]`
+- **1.1 Title & Genre:** Taxi Rush 2D — 2D Top-Down Arcade Driving & Time-Management Game
+- **1.2 Target Audience:** Casual and arcade-action players (ages 12+) who enjoy fast-paced top-down driving classics such as *Crazy Taxi* and *GTA 2*.
+- **1.3 Game Concept & Visual Identity:** *Taxi Rush 2D* puts players behind the wheel of a city cab across three distinct time-of-day districts — **Morning Suburbs**, **Downtown Rush**, and **Night District**. Beyond basic pickup-and-drop-off, the game builds a strong arcade identity around **3 simultaneous passenger choices**, **4 distinct passenger personalities** (Commuter, Nervous Grandma, Rush VIP, Getaway Suspect), a **15-second `2×` Double Fare Frenzy / Rush Hour event**, an **anti-farm stunt & Near-Miss streak economy**, **Horn Scare**, and a **City Gazette** front-page results screen.
+- **1.4 Game Objective:** Pick up passengers from color-coded corner-bracket bays, navigate to named landmark destinations using the orbiting countdown arrow and scrolling road radar minimap, earn Speed Combo Tips and stunt bonuses, hit the district fare quota (with push-your-luck `[ENTER]` Cash Out to chase 2★/3★), and survive with Car HP above 0 before time expires.
 
 ---
 
@@ -62,8 +62,8 @@
 
 ## 4. Technical Implementation *(Shared — Each Member Documents Their Own Scripts)*
 - **4.1 Engine & Project Architecture** *(Owner: Mohamed Ishak Sakkej)*
-  - Unity `6000.6.12f1` (2D), folder structure (`Scenes`, `Scripts`, `Prefabs`, `Art`, `Audio`), decoupled `namespace TaxiRush2D` event architecture.
-- **4.2 UI, Scene Flow, Save & Minimap Systems** *(Owner: Mohamed)* — `SceneFlowManager.cs`, `UIManager.cs`, `SaveManager.cs`, `MinimapController.cs`, `MainMenuController.cs`.
+  - Unity `2022.3.62f1` LTS (2D) via `UnityCompat.cs`, folder structure (`Scenes`, `Scripts`, `Prefabs`, `Art`, `Audio`, `Resources`), decoupled `namespace TaxiRush2D` event architecture, and `"Sprites/Default"` standalone build safety.
+- **4.2 UI, Scene Flow, Save, Minimap & Visual Systems** *(Owner: Mohamed)* — `SceneFlowManager.cs`, `UIManager.cs`, `SaveManager.cs`, `MinimapController.cs`, `MainMenuController.cs`, `ProceduralUiSprites.cs`, `WorldPopup.cs`, `LevelAtmosphere.cs`, `DropShadow.cs`.
 - **4.3 Player Driving & Health Systems** *(Owner: Yasmine)* — `TaxiController.cs`, `CarHealth.cs`.
 - **4.4 Passenger Mission & Game Rules Systems** *(Owner: Fares Maalej)* — `GameManager.cs`, `PassengerManager.cs`, `ObjectiveArrow.cs`.
 - **4.5 Traffic & Patrol AI Systems** *(Owner: Ahmed)* — `TrafficCarAI.cs`, `PatrolCarAI.cs`.
@@ -86,11 +86,11 @@
 
 | Member | Student ID | Assigned Responsibilities | Actual Contribution | Evidence / Reference |
 | :--- | :--- | :--- | :--- | :--- |
-| Mohamed Ishak Sakkej | SWE2409143 | Group Leader, UI/HUD, Scene Flow, Save/Stars, Minimap, Build & Report Compilation | | |
-| Yasmine Ben Daoud | | Player Taxi Controller, Car Health, Level 1 (Suburbs) | | |
-| Fares Maalej | | Passenger Mission Loop, Objective Arrow, Game Rules, Level 2 (Downtown) | | |
-| Ahmed Romdhane | | Traffic AI, Patrol Chase AI, Level 3 (Night District) | | |
-| Fares Sellami | | Consistent 2D Art, Pickups/Hazards, AudioManager, QA Lead & Asset Credits | | |
+| Mohamed Ishak Sakkej | SWE2409143 | Group Leader, UI/HUD, Scene Flow, Save/Stars, Minimap, Build & Report Compilation | Unity 2022.3.62f1 LTS migration (`UnityCompat.cs`), 9-sliced Arcade HUD (2-row Taxi Meter, Comms Card, City Gazette), scrolling road minimap, 3 simultaneous fares, 4 passenger traits, stunt economy, 15s Rush Event, visual tile/prop/atmosphere overhaul, standalone Win64 builds (`7060c8f`) | Commits `906288b`, `3737a86`, `99e8e44`, `6f291e6`, `76facfb`, `cee72a1`, `f7a56e4`, `c589c97`, `3317a7a` |
+| Yasmine Ben Daoud | | Player Taxi Controller, Car Health, Level 1 (Suburbs) | Arcade taxi physics, drift/Nitro, `CarHealth`, Level 1 Morning Suburbs layout & traffic expansion | `TaxiController.cs`, `CarHealth.cs`, `Level1_Suburbs.unity` |
+| Fares Maalej | | Passenger Mission Loop, Objective Arrow, Game Rules, Level 2 (Downtown) | `GameManager.cs` combo/T07 fix, `PassengerManager.cs`, `ObjectiveArrow.cs`, Level 2 Downtown Rush scene & prefabs | Commits `5f6745c`, `43b6544` |
+| Ahmed Romdhane | | Traffic AI, Patrol Chase AI, Level 3 (Night District) | Waypoint `TrafficCarAI.cs`, `PatrolCarAI.cs` chase/siren AI, Level 3 Night District scene & boundary fixes | `TrafficCarAI.cs`, `PatrolCarAI.cs`, `Level3_Night.unity` |
+| Fares Sellami | | Consistent 2D Art, Pickups/Hazards, AudioManager, QA Lead & Asset Credits | Kenney CC0 sprites, `AudioManager.cs`, `PickupHazard.cs`, CC0 OpenGameArt BGM tracks, Main Menu alignment, L2 building fix, `SaveManager.cs` 2nd-visit fix, `AssetCredits.md` & `TestingTable.md` | Commits `e200a22`, `7060c8f` |
 
 ---
 

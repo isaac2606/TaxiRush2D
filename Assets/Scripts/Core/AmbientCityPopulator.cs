@@ -48,8 +48,17 @@ namespace TaxiRush2D
             public Vector3 ScareTarget;
         }
 
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-        private static void OnAfterSceneLoad()
+        private static bool sceneHookRegistered;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        private static void RegisterSceneHook()
+        {
+            if (sceneHookRegistered) return;
+            sceneHookRegistered = true;
+            SceneManager.sceneLoaded += OnSceneLoaded;
+        }
+
+        private static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
         {
             if (UnityCompat.FindFirst<GameManager>() == null) return;
             if (UnityCompat.FindFirst<AmbientCityPopulator>() != null) return;
