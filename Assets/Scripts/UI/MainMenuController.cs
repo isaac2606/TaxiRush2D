@@ -33,16 +33,16 @@ namespace TaxiRush2D
 
         private static readonly string[] LevelNames =
         {
-            "Level 1: Morning Suburbs",
-            "Level 2: Downtown Rush",
-            "Level 3: Night District"
+            "MORNING SUBURBS",
+            "DOWNTOWN RUSH",
+            "NIGHT DISTRICT"
         };
 
         private static readonly string[] LevelSpecialties =
         {
-            "Wide Suburbs • Smooth Rides",
-            "Tight Blocks • Crosswalks & VIPs",
-            "Night Streets • Police & Getaways"
+            "Wide Suburbs | Smooth Rides",
+            "Tight Blocks | Crosswalks & VIPs",
+            "Night Streets | Police & Getaways"
         };
 
         private Image[][] levelStarIcons;
@@ -60,9 +60,140 @@ namespace TaxiRush2D
                 cachedFont = levelStatusTexts[0].font;
             }
             EnsureResponsiveMenuScaler();
+            ApplyPixelOptionBMenuLayout();
             EnsureUnlockAllButton();
             EnsureUtilityButtons();
             RefreshLevelSelectUI();
+        }
+
+        /// <summary>
+        /// Arranges the existing MainMenu buttons into the 3-card Pixel Option B layout
+        /// inside the bolted steel frame on MainMenuBackground.jpg without breaking scene wiring.
+        /// </summary>
+        private void ApplyPixelOptionBMenuLayout()
+        {
+            Canvas canvas = FindMenuCanvas();
+            if (canvas == null) return;
+
+            // Hide legacy opaque CenterCard background & duplicate Title (now crisp checkered banner on background art)
+            Transform centerCard = canvas.transform.Find("CenterCard");
+            if (centerCard != null)
+            {
+                Image ccImg = centerCard.GetComponent<Image>();
+                if (ccImg != null) ccImg.enabled = false;
+                Transform oldTitle = centerCard.Find("Title");
+                if (oldTitle != null) oldTitle.gameObject.SetActive(false);
+                Transform sub = centerCard.Find("Subtitle");
+                if (sub != null)
+                {
+                    RectTransform srt = sub.GetComponent<RectTransform>();
+                    srt.SetParent(canvas.transform, false);
+                    srt.anchorMin = new Vector2(0.5f, 0.5f);
+                    srt.anchorMax = new Vector2(0.5f, 0.5f);
+                    srt.pivot = new Vector2(0.5f, 0.5f);
+                    srt.anchoredPosition = new Vector2(0f, 188f);
+                    srt.sizeDelta = new Vector2(820f, 34f);
+                    TMP_Text stmp = sub.GetComponent<TMP_Text>();
+                    if (stmp != null)
+                    {
+                        stmp.fontSize = 20;
+                        stmp.fontStyle = FontStyles.Bold;
+                        stmp.color = new Color(0.95f, 0.90f, 0.65f, 1f);
+                        stmp.alignment = TextAlignmentOptions.Center;
+                    }
+                }
+            }
+
+            // Re-seat the 3 level buttons as side-by-side illustrated pixel district cards
+            float[] cardXs = { -380f, 0f, 380f };
+            for (int i = 0; i < levelButtons.Length && i < 3; i++)
+            {
+                Button btn = levelButtons[i];
+                if (btn == null) continue;
+
+                RectTransform rt = btn.GetComponent<RectTransform>();
+                rt.SetParent(canvas.transform, false);
+                rt.anchorMin = new Vector2(0.5f, 0.5f);
+                rt.anchorMax = new Vector2(0.5f, 0.5f);
+                rt.pivot = new Vector2(0.5f, 0.5f);
+                rt.anchoredPosition = new Vector2(cardXs[i], -14f);
+                rt.sizeDelta = new Vector2(348f, 368f);
+
+                Image bg = btn.GetComponent<Image>();
+                if (bg != null)
+                {
+                    bg.sprite = ProceduralUiSprites.GetRoundedCardSprite(new Color(0.42f, 0.48f, 0.56f, 1f), new Color(0.14f, 0.17f, 0.22f, 0.98f));
+                    bg.type = Image.Type.Sliced;
+                    bg.color = Color.white;
+                }
+
+                // Add district map preview thumbnail inside top of card
+                if (btn.transform.Find("DistrictPreview") == null)
+                {
+                    Sprite preview = Resources.Load<Sprite>($"UI/Card_L{i + 1}");
+                    if (preview != null)
+                    {
+                        GameObject prevObj = new GameObject("DistrictPreview", typeof(RectTransform), typeof(Image));
+                        prevObj.transform.SetParent(btn.transform, false);
+                        prevObj.transform.SetAsFirstSibling();
+                        RectTransform prt = prevObj.GetComponent<RectTransform>();
+                        prt.anchorMin = new Vector2(0f, 0.34f);
+                        prt.anchorMax = new Vector2(1f, 1f);
+                        prt.offsetMin = new Vector2(12f, 4f);
+                        prt.offsetMax = new Vector2(-12f, -12f);
+                        Image pImg = prevObj.GetComponent<Image>();
+                        pImg.sprite = preview;
+                        pImg.preserveAspect = false;
+                        pImg.raycastTarget = false;
+                    }
+                }
+
+                if (i < levelStatusTexts.Length && levelStatusTexts[i] != null)
+                {
+                    RectTransform trt = levelStatusTexts[i].rectTransform;
+                    trt.SetParent(btn.transform, false);
+                    trt.anchorMin = new Vector2(0f, 0.14f);
+                    trt.anchorMax = new Vector2(1f, 0.35f);
+                    trt.offsetMin = new Vector2(10f, 0f);
+                    trt.offsetMax = new Vector2(-10f, 0f);
+                    levelStatusTexts[i].alignment = TextAlignmentOptions.Center;
+                    levelStatusTexts[i].fontSize = 21;
+                    levelStatusTexts[i].fontStyle = FontStyles.Bold;
+                    levelStatusTexts[i].color = Color.white;
+                }
+            }
+
+            // Reposition Reset & Quit buttons cleanly into the 4-button bottom bar inside the bolted frame
+            PositionBottomBarButton(canvas.transform, "ResetProgressButton", 135f);
+            PositionBottomBarButton(canvas.transform, "QuitButton", 405f);
+        }
+
+        private void PositionBottomBarButton(Transform canvasTransform, string buttonName, float xPos)
+        {
+            Button[] allButtons = canvasTransform.GetComponentsInChildren<Button>(true);
+            for (int i = 0; i < allButtons.Length; i++)
+            {
+                if (allButtons[i] != null && allButtons[i].gameObject.name == buttonName)
+                {
+                    RectTransform rt = allButtons[i].GetComponent<RectTransform>();
+                    rt.SetParent(canvasTransform, false);
+                    rt.anchorMin = new Vector2(0.5f, 0.5f);
+                    rt.anchorMax = new Vector2(0.5f, 0.5f);
+                    rt.pivot = new Vector2(0.5f, 0.5f);
+                    rt.anchoredPosition = new Vector2(xPos, -290f);
+                    rt.sizeDelta = new Vector2(240f, 58f);
+                    Image img = allButtons[i].GetComponent<Image>();
+                    if (img != null)
+                    {
+                        img.sprite = ProceduralUiSprites.GetPillSprite();
+                        img.type = Image.Type.Sliced;
+                        img.color = buttonName == "QuitButton"
+                            ? new Color(0.86f, 0.36f, 0.36f, 1f)
+                            : new Color(0.56f, 0.62f, 0.72f, 1f);
+                    }
+                    break;
+                }
+            }
         }
 
         private void EnsureResponsiveMenuScaler()
@@ -175,11 +306,11 @@ namespace TaxiRush2D
                     string specialty = i < LevelSpecialties.Length ? LevelSpecialties[i] : "";
                     if (!unlocked)
                     {
-                        levelStatusTexts[i].text = $"{title}\n<size=78%><color=#9AA8BC>{specialty}  •  [LOCKED]</color></size>";
+                        levelStatusTexts[i].text = $"{title}\n<size=68%><color=#9AA8BC>[LOCKED]</color></size>";
                     }
                     else
                     {
-                        levelStatusTexts[i].text = $"{title}\n<size=78%><color=#CBD8EA>{specialty}  •  Best: ${bestFare}</color></size>";
+                        levelStatusTexts[i].text = $"{title}\n<size=68%><color=#FDE047>BEST: ${bestFare}</color></size>";
                     }
                 }
 
@@ -211,11 +342,11 @@ namespace TaxiRush2D
                     rowObj = new GameObject("StarIconsRow", typeof(RectTransform));
                     rowObj.transform.SetParent(buttonTransform, false);
                     RectTransform rRt = rowObj.GetComponent<RectTransform>();
-                    rRt.anchorMin = new Vector2(1f, 0.5f);
-                    rRt.anchorMax = new Vector2(1f, 0.5f);
-                    rRt.pivot = new Vector2(1f, 0.5f);
-                    rRt.anchoredPosition = new Vector2(-14f, 0f);
-                    rRt.sizeDelta = new Vector2(90f, 28f);
+                    rRt.anchorMin = new Vector2(0.5f, 0f);
+                    rRt.anchorMax = new Vector2(0.5f, 0f);
+                    rRt.pivot = new Vector2(0.5f, 0f);
+                    rRt.anchoredPosition = new Vector2(0f, 12f);
+                    rRt.sizeDelta = new Vector2(114f, 34f);
                 }
 
                 for (int s = 0; s < 3; s++)
@@ -229,8 +360,8 @@ namespace TaxiRush2D
                     sRt.anchorMin = new Vector2(0f, 0.5f);
                     sRt.anchorMax = new Vector2(0f, 0.5f);
                     sRt.pivot = new Vector2(0.5f, 0.5f);
-                    sRt.anchoredPosition = new Vector2(15f + s * 30f, 0f);
-                    sRt.sizeDelta = new Vector2(24f, 24f);
+                    sRt.anchoredPosition = new Vector2(19f + s * 38f, 0f);
+                    sRt.sizeDelta = new Vector2(32f, 32f);
                     Image img = sObj.GetComponent<Image>();
                     img.raycastTarget = false;
                     levelStarIcons[index][s] = img;
@@ -335,14 +466,36 @@ namespace TaxiRush2D
 
             if (canvas.transform.Find("ControlsMenuButton") == null)
             {
-                CreateCornerButton(canvas.transform, "ControlsMenuButton", "Controls", new Vector2(24f, 20f), new Vector2(140f, 40f),
-                    new Color(0.16f, 0.24f, 0.36f, 0.90f), Color.white, ToggleControlsPanel);
+                CreateCenteredBarButton(canvas.transform, "ControlsMenuButton", "CONTROLS", -405f, -290f,
+                    new Color(0.56f, 0.62f, 0.72f, 1f), Color.white, ToggleControlsPanel);
             }
             if (canvas.transform.Find("AudioSettingsButton") == null)
             {
-                CreateCornerButton(canvas.transform, "AudioSettingsButton", "Audio", new Vector2(176f, 20f), new Vector2(130f, 40f),
-                    new Color(0.16f, 0.24f, 0.36f, 0.90f), new Color(0.55f, 0.90f, 1f, 1f), ToggleAudioSettings);
+                CreateCenteredBarButton(canvas.transform, "AudioSettingsButton", "AUDIO", -135f, -290f,
+                    new Color(0.56f, 0.62f, 0.72f, 1f), Color.white, ToggleAudioSettings);
             }
+        }
+
+        private Button CreateCenteredBarButton(Transform parent, string name, string label, float xPos, float yPos,
+            Color bgColor, Color textColor, UnityEngine.Events.UnityAction onClick)
+        {
+            GameObject btnObj = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button));
+            btnObj.transform.SetParent(parent, false);
+            RectTransform rt = btnObj.GetComponent<RectTransform>();
+            rt.anchorMin = new Vector2(0.5f, 0.5f);
+            rt.anchorMax = new Vector2(0.5f, 0.5f);
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = new Vector2(xPos, yPos);
+            rt.sizeDelta = new Vector2(240f, 58f);
+            Image img = btnObj.GetComponent<Image>();
+            img.sprite = ProceduralUiSprites.GetPillSprite();
+            img.type = Image.Type.Sliced;
+            img.color = bgColor;
+
+            Button btn = btnObj.GetComponent<Button>();
+            btn.onClick.AddListener(onClick);
+            CreateLabel(btnObj.transform, label, 20, FontStyles.Bold, textColor, TextAlignmentOptions.Center, Vector2.zero, Vector2.one);
+            return btn;
         }
 
         private Button CreateCornerButton(Transform parent, string name, string label, Vector2 bottomLeftOffset, Vector2 size,
