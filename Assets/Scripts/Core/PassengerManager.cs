@@ -579,7 +579,7 @@ namespace TaxiRush2D
                 AlertAllPatrolsForGetaway(22f);
                 Vector3 pPos = cachedPlayerTransform != null ? cachedPlayerTransform.position : pickupPosition;
                 WorldPopup.Show(pPos + Vector3.up * 1.2f, "HEAD START!", new Color(0.24f, 0.94f, 1f, 1f), 1.15f);
-                OnTraitHintTriggered?.Invoke("GETAWAY SUSPECT! Evade police to drop-off for $180 — don't get cornered for 1s!");
+                OnTraitHintTriggered?.Invoke("GETAWAY SUSPECT! Evade police to drop-off for $180 — don't get cornered for 1.5s!");
             }
             else if (CurrentTrait == PassengerTrait.NervousGrandma)
             {

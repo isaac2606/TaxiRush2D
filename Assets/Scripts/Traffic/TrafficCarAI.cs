@@ -186,10 +186,7 @@ namespace TaxiRush2D
                 int otherId = other.transform.root.GetInstanceID();
                 bool thisYields = transform.root.GetInstanceID() < otherId;
                 reverseTimer = thisYields ? 0.42f : 0f;
-                if (!thisYields)
-                {
-                    AdvanceWaypoint();
-                }
+                // Do not skip the current waypoint on car-to-car bumps; skipping corner waypoints causes cars to cut into buildings.
             }
             else
             {
@@ -312,13 +309,16 @@ namespace TaxiRush2D
             Vector2 desiredDir = toTarget.normalized;
             float steerOffsetDeg = 0f;
 
+            float chosenSideClear = recoverySide > 0 ? rightClear : leftClear;
             if (recoveryTimer > 0f)
             {
-                steerOffsetDeg = -recoverySide * 48f; // negative Z rotates right (clockwise)
+                // Only swerve outward if that side actually has room; otherwise stay in-lane to avoid hitting buildings
+                float safeSwerve = chosenSideClear > stopDistance * 1.15f ? 26f : 8f;
+                steerOffsetDeg = -recoverySide * safeSwerve; // negative Z rotates right (clockwise)
                 if (reverseTimer > 0f)
                 {
                     targetSpeed = -effectiveMoveSpeed * 0.42f;
-                    steerOffsetDeg = recoverySide * 38f;
+                    steerOffsetDeg = recoverySide * 22f;
                 }
                 else
                 {
@@ -329,10 +329,12 @@ namespace TaxiRush2D
             }
             else if (centerHitDist < raycastDistance)
             {
-                // Proactive gentle swerve around cones/roadblocks or narrow-street obstacles
+                // Proactive gentle swerve only when the chosen side has clearance (prevents veering into roadside buildings)
+                float bestClear = Mathf.Max(rightClear, leftClear);
                 float sideBias = (rightClear >= leftClear) ? -1f : 1f;
                 float urgency = 1f - Mathf.InverseLerp(stopDistance, raycastDistance, centerHitDist);
-                avoidSteerBias = Mathf.Lerp(avoidSteerBias, sideBias * urgency * 28f, dt * 6f);
+                float maxSwerve = bestClear > stopDistance * 1.2f ? 16f : 0f;
+                avoidSteerBias = Mathf.Lerp(avoidSteerBias, sideBias * urgency * maxSwerve, dt * 6f);
                 steerOffsetDeg = avoidSteerBias;
             }
             else
@@ -401,8 +403,8 @@ namespace TaxiRush2D
                 reverseTimer = (centerHitDist <= stopDistance * 0.85f || blockedTimer > yieldBeforeRecoverTime + 0.25f) ? 0.35f : 0f;
             }
 
-            // Advance waypoint cleanly if stalled so cars never sit frozen in the middle of a lane
-            if (distToWaypoint < 3.6f || blockedTimer > yieldBeforeRecoverTime + 0.25f)
+            // Only advance waypoint if already right next to it; skipping earlier cuts diagonally across corner buildings
+            if (distToWaypoint < 1.8f)
             {
                 AdvanceWaypoint();
             }
