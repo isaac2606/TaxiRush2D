@@ -84,7 +84,25 @@ namespace TaxiRush2D
         public float DeliveryPatienceNormalized => HasPassenger && ActiveDeliveryTimeLimit > 0f
             ? Mathf.Clamp01(DeliveryTimeRemaining / ActiveDeliveryTimeLimit)
             : 0f;
-        public float BoardingProgress => !HasPassenger && requiredStopTime > 0f
+        public float BoardingProgress
+        {
+            get
+            {
+                if (HasPassenger || requiredStopTime <= 0f) return 0f;
+                float progress = Mathf.Clamp01(boardingTimer / requiredStopTime);
+                for (int i = 0; i < extraOffers.Count; i++)
+                {
+                    ChoicePickupBay bay = extraOffers[i];
+                    if (bay != null && bay.BoardingProgress > progress)
+                    {
+                        progress = bay.BoardingProgress;
+                    }
+                }
+                return progress;
+            }
+        }
+
+        private float PrimaryBoardingProgress => !HasPassenger && requiredStopTime > 0f
             ? Mathf.Clamp01(boardingTimer / requiredStopTime)
             : 0f;
 
@@ -109,9 +127,12 @@ namespace TaxiRush2D
         private SpriteRenderer zoneRenderer;
         private SpriteRenderer rippleRingA;
         private SpriteRenderer rippleRingB;
+        private SpriteRenderer primaryWaitingPassenger;
         private TextMeshPro zoneGroundLabel;
         private LineRenderer boardingRingRenderer;
         private LineRenderer bustRingRenderer;
+        private Material boardingRingMaterial;
+        private Material bustRingMaterial;
         private Texture2D generatedZoneTexture;
         private Sprite generatedZoneSprite;
         private Texture2D generatedRippleTexture;
@@ -218,6 +239,14 @@ namespace TaxiRush2D
             {
                 Destroy(sharedCoinTexture);
             }
+            if (boardingRingMaterial != null)
+            {
+                Destroy(boardingRingMaterial);
+            }
+            if (bustRingMaterial != null)
+            {
+                Destroy(bustRingMaterial);
+            }
         }
 
         private void Update()
@@ -225,6 +254,7 @@ namespace TaxiRush2D
             if (GameManager.Instance != null && !GameManager.Instance.IsGameActive)
             {
                 if (zoneRenderer != null) zoneRenderer.enabled = false;
+                if (primaryWaitingPassenger != null) primaryWaitingPassenger.enabled = false;
                 if (boardingRingRenderer != null) boardingRingRenderer.enabled = false;
                 if (bustRingRenderer != null) bustRingRenderer.enabled = false;
                 return;
@@ -451,10 +481,11 @@ namespace TaxiRush2D
                 Color col = GetColorForTrait(trait, false);
                 string tag = GetOfferTag(trait);
 
+                EnsureSharedWalkerSprite();
                 GameObject bayObj = new GameObject($"ChoicePickupBay_{e}");
                 bayObj.transform.position = pickupPoints[chosen].position;
                 ChoicePickupBay bay = bayObj.AddComponent<ChoicePickupBay>();
-                bay.Init(this, pickupPoints[chosen], trait, col, tag, generatedZoneSprite, generatedRippleSprite, zoneRadius, requiredStopTime, maxBoardingSpeed);
+                bay.Init(this, pickupPoints[chosen], trait, col, tag, generatedZoneSprite, generatedRippleSprite, sharedWalkerSprite, cachedPlayerTransform, zoneRadius, requiredStopTime, maxBoardingSpeed);
                 extraOffers.Add(bay);
             }
         }
@@ -960,6 +991,16 @@ namespace TaxiRush2D
             zoneGroundLabel.outlineColor = new Color32(10, 14, 22, 220);
             zoneGroundLabel.sortingOrder = 5;
 
+            EnsureSharedWalkerSprite();
+            Transform existingWalker = transform.Find("WaitingPassenger");
+            GameObject walkerObj = existingWalker != null ? existingWalker.gameObject : new GameObject("WaitingPassenger");
+            if (existingWalker == null) walkerObj.transform.SetParent(transform, false);
+            walkerObj.transform.localPosition = new Vector3(0.95f, 0.85f, 0f);
+            primaryWaitingPassenger = walkerObj.GetComponent<SpriteRenderer>();
+            if (primaryWaitingPassenger == null) primaryWaitingPassenger = walkerObj.AddComponent<SpriteRenderer>();
+            primaryWaitingPassenger.sprite = sharedWalkerSprite;
+            primaryWaitingPassenger.sortingOrder = 15;
+
             EnsureBoardingRing();
             EnsureBustRing();
             UpdateZoneIndicatorVisual();
@@ -990,7 +1031,8 @@ namespace TaxiRush2D
             bustRingRenderer.endWidth = 0.28f;
             bustRingRenderer.positionCount = 0;
             bustRingRenderer.sortingOrder = 14;
-            bustRingRenderer.material = new Material(Shader.Find("Sprites/Default"));
+            bustRingMaterial = new Material(Shader.Find("Sprites/Default"));
+            bustRingRenderer.material = bustRingMaterial;
             bustRingRenderer.startColor = new Color(1f, 0.14f, 0.18f, 0.96f);
             bustRingRenderer.endColor = new Color(1f, 0.45f, 0.12f, 0.96f);
             bustRingRenderer.enabled = false;
@@ -1059,13 +1101,14 @@ namespace TaxiRush2D
                 boardingRingRenderer = ringObj.AddComponent<LineRenderer>();
             }
 
-            boardingRingRenderer.useWorldSpace = false;
+            boardingRingRenderer.useWorldSpace = true;
             boardingRingRenderer.loop = false;
-            boardingRingRenderer.startWidth = 0.22f;
-            boardingRingRenderer.endWidth = 0.22f;
+            boardingRingRenderer.startWidth = 0.24f;
+            boardingRingRenderer.endWidth = 0.24f;
             boardingRingRenderer.positionCount = 0;
             boardingRingRenderer.sortingOrder = 12;
-            boardingRingRenderer.material = new Material(Shader.Find("Sprites/Default"));
+            boardingRingMaterial = new Material(Shader.Find("Sprites/Default"));
+            boardingRingRenderer.material = boardingRingMaterial;
             boardingRingRenderer.startColor = new Color(1f, 0.92f, 0.22f, 1f);
             boardingRingRenderer.endColor = new Color(0.28f, 1f, 0.48f, 1f);
             boardingRingRenderer.enabled = false;
@@ -1074,54 +1117,128 @@ namespace TaxiRush2D
         private void UpdateBoardingRing()
         {
             if (boardingRingRenderer == null) return;
-            float progress = BoardingProgress;
-            if (HasPassenger || progress <= 0.01f)
+            if (HasPassenger)
             {
                 if (boardingRingRenderer.enabled) boardingRingRenderer.enabled = false;
                 return;
             }
 
+            float activeProgress = PrimaryBoardingProgress;
+            Color activeColor = GetActiveZoneColor();
+            for (int i = 0; i < extraOffers.Count; i++)
+            {
+                ChoicePickupBay bay = extraOffers[i];
+                if (bay != null && bay.BoardingProgress > activeProgress)
+                {
+                    activeProgress = bay.BoardingProgress;
+                    activeColor = bay.ZoneColor;
+                }
+            }
+
+            if (activeProgress <= 0.01f)
+            {
+                if (boardingRingRenderer.enabled) boardingRingRenderer.enabled = false;
+                return;
+            }
+
+            if (cachedPlayerTransform == null)
+            {
+                GameObject playerObj = GameObject.FindGameObjectWithTag("Player");
+                if (playerObj != null) cachedPlayerTransform = playerObj.transform;
+            }
+
             boardingRingRenderer.enabled = true;
-            float radius = (triggerZone != null ? triggerZone.radius : zoneRadius) * 0.92f;
-            int activeCount = Mathf.Clamp(Mathf.CeilToInt(progress * BoardingRingSegments) + 1, 2, BoardingRingSegments + 1);
+            boardingRingRenderer.startColor = Color.Lerp(Color.white, activeColor, 0.45f);
+            boardingRingRenderer.endColor = activeColor;
+
+            Vector3 center = cachedPlayerTransform != null ? cachedPlayerTransform.position : transform.position;
+            const float radius = 1.50f;
+            int activeCount = Mathf.Clamp(Mathf.CeilToInt(activeProgress * BoardingRingSegments) + 1, 2, BoardingRingSegments + 1);
             boardingRingRenderer.positionCount = activeCount;
-            float totalAngle = progress * Mathf.PI * 2f;
+            float totalAngle = activeProgress * Mathf.PI * 2f;
 
             for (int i = 0; i < activeCount; i++)
             {
                 float t = (float)i / (activeCount - 1);
                 float angle = (Mathf.PI * 0.5f) - (t * totalAngle);
-                boardingRingRenderer.SetPosition(i, new Vector3(Mathf.Cos(angle) * radius, Mathf.Sin(angle) * radius, 0f));
+                boardingRingRenderer.SetPosition(i, new Vector3(center.x + Mathf.Cos(angle) * radius, center.y + Mathf.Sin(angle) * radius, 0f));
             }
         }
 
         private void EnsureSharedWalkerSprite()
         {
             if (sharedWalkerSprite != null) return;
-            const int size = 24;
+            const int size = 32;
             sharedWalkerTexture = new Texture2D(size, size, TextureFormat.RGBA32, false)
             {
                 filterMode = FilterMode.Bilinear
             };
             float c = (size - 1) * 0.5f;
+            Color outline = new Color(0.08f, 0.10f, 0.14f, 0.95f);
+            Color headTone = new Color(0.98f, 0.90f, 0.78f, 1f);
             for (int y = 0; y < size; y++)
             {
                 for (int x = 0; x < size; x++)
                 {
-                    float r = Mathf.Sqrt((x - c) * (x - c) + (y - c) * (y - c)) / c;
-                    if (r <= 0.85f)
+                    float nx = (x - c) / c;
+                    float ny = (y - c) / c;
+                    // Top-down rounded shoulders + crisp head center
+                    float bodyDist = Mathf.Sqrt((nx * nx) / (0.82f * 0.82f) + (ny * ny) / (0.58f * 0.58f));
+                    float headDist = Mathf.Sqrt(nx * nx + ny * ny) / 0.42f;
+                    Color px = Color.clear;
+                    if (headDist <= 0.85f)
                     {
-                        float shade = r < 0.42f ? 1f : 0.88f;
-                        sharedWalkerTexture.SetPixel(x, y, new Color(shade, shade, shade, 1f));
+                        px = headTone;
                     }
-                    else
+                    else if (headDist <= 1.05f)
                     {
-                        sharedWalkerTexture.SetPixel(x, y, Color.clear);
+                        px = outline;
                     }
+                    else if (bodyDist <= 0.88f)
+                    {
+                        px = Color.white;
+                    }
+                    else if (bodyDist <= 1.04f)
+                    {
+                        px = outline;
+                    }
+                    sharedWalkerTexture.SetPixel(x, y, px);
                 }
             }
             sharedWalkerTexture.Apply();
-            sharedWalkerSprite = Sprite.Create(sharedWalkerTexture, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 24f);
+            sharedWalkerSprite = Sprite.Create(sharedWalkerTexture, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 28f);
+        }
+
+        internal static void AnimateWaitingPassenger(SpriteRenderer sr, Vector3 bayCenter, Vector3 curbOffset, Transform playerTransform, Color traitColor, float boardingProgress, float timeOffset)
+        {
+            if (sr == null) return;
+
+            Vector3 curbWorld = new Vector3(bayCenter.x + curbOffset.x, bayCenter.y + curbOffset.y, 0f);
+            float clamped = Mathf.Clamp01(boardingProgress);
+
+            if (clamped > 0.01f && playerTransform != null)
+            {
+                Vector3 taxiPos = new Vector3(playerTransform.position.x, playerTransform.position.y, 0f);
+                float moveT = Mathf.SmoothStep(0f, 1f, clamped);
+                Vector3 dir = taxiPos - curbWorld;
+                Vector3 perp = dir.sqrMagnitude > 0.0001f
+                    ? new Vector3(-dir.y, dir.x, 0f).normalized
+                    : Vector3.right;
+                float stepWobble = Mathf.Sin(clamped * Mathf.PI * 5f) * 0.07f * (1f - moveT * 0.6f);
+
+                sr.transform.position = Vector3.Lerp(curbWorld, taxiPos, moveT) + perp * stepWobble;
+                float scale = Mathf.Lerp(0.86f, 0.42f, moveT);
+                sr.transform.localScale = Vector3.one * scale;
+                float alpha = clamped <= 0.55f ? 1f : Mathf.Lerp(1f, 0.15f, (clamped - 0.55f) / 0.45f);
+                sr.color = new Color(traitColor.r, traitColor.g, traitColor.b, alpha);
+            }
+            else
+            {
+                float bob = 0.05f * Mathf.Sin(Time.time * 5.8f + timeOffset);
+                sr.transform.position = curbWorld + new Vector3(0f, bob, 0f);
+                sr.transform.localScale = Vector3.one * (0.86f + 0.04f * Mathf.Sin(Time.time * 4.5f + timeOffset));
+                sr.color = new Color(traitColor.r, traitColor.g, traitColor.b, 1f);
+            }
         }
 
         private void SpawnBoardingWalker(Vector3 startPos, Color traitColor)
@@ -1263,11 +1380,16 @@ namespace TaxiRush2D
             zoneRenderer.enabled = visible;
             if (rippleRingA != null) rippleRingA.enabled = visible;
             if (rippleRingB != null) rippleRingB.enabled = visible;
+            if (primaryWaitingPassenger != null) primaryWaitingPassenger.enabled = visible && !HasPassenger;
             if (zoneGroundLabel != null) zoneGroundLabel.gameObject.SetActive(visible);
             if (!visible) return;
 
             Color c = GetActiveZoneColor();
             zoneRenderer.color = c;
+            if (primaryWaitingPassenger != null && !HasPassenger)
+            {
+                AnimateWaitingPassenger(primaryWaitingPassenger, transform.position, new Vector3(0.95f, 0.85f, 0f), cachedPlayerTransform, c, PrimaryBoardingProgress, 0f);
+            }
             if (zoneGroundLabel != null)
             {
                 zoneGroundLabel.text = HasPassenger ? "DROP OFF" : "PICKUP";
@@ -1279,15 +1401,25 @@ namespace TaxiRush2D
         {
             if (zoneRenderer == null || !zoneRenderer.enabled) return;
 
+            float primaryProgress = PrimaryBoardingProgress;
             float baseDiameter = (triggerZone != null ? triggerZone.radius : zoneRadius) * 1.72f;
-            // Tighten brackets slightly as BoardingProgress fills for tactile parking feedback
-            float tighten = HasPassenger ? 1f : Mathf.Lerp(1f, 0.80f, BoardingProgress);
+            // Tighten brackets slightly as PrimaryBoardingProgress fills for tactile parking feedback
+            float tighten = HasPassenger ? 1f : Mathf.Lerp(1f, 0.80f, primaryProgress);
             float pulse = 1f + 0.045f * Mathf.Sin(Time.time * 5.5f);
             zoneRenderer.transform.localScale = Vector3.one * (baseDiameter * tighten * pulse);
 
             Color c = GetActiveZoneColor();
             AnimateRipple(rippleRingA, c, Mathf.Repeat(Time.time * 0.72f, 1f));
             AnimateRipple(rippleRingB, c, Mathf.Repeat(Time.time * 0.72f + 0.5f, 1f));
+
+            if (primaryWaitingPassenger != null)
+            {
+                primaryWaitingPassenger.enabled = !HasPassenger;
+                if (!HasPassenger)
+                {
+                    AnimateWaitingPassenger(primaryWaitingPassenger, transform.position, new Vector3(0.95f, 0.85f, 0f), cachedPlayerTransform, c, primaryProgress, 0f);
+                }
+            }
         }
 
         private static void AnimateRipple(SpriteRenderer sr, Color baseCol, float phase)
@@ -1518,27 +1650,33 @@ namespace TaxiRush2D
     public class ChoicePickupBay : MonoBehaviour
     {
         public Color ZoneColor { get; private set; }
+        public float BoardingProgress => requiredStopTime > 0f ? Mathf.Clamp01(boardingTimer / requiredStopTime) : 0f;
 
         private PassengerManager owner;
         private Transform targetPoint;
+        private Transform playerTransform;
         private PassengerTrait trait;
         private SpriteRenderer bracketRenderer;
         private SpriteRenderer rippleRenderer;
+        private SpriteRenderer waitingPassengerRenderer;
         private float requiredStopTime;
         private float maxBoardingSpeed;
         private float baseDiameter;
         private float boardingTimer;
+        private float animTimeOffset;
 
         public void Init(PassengerManager pm, Transform point, PassengerTrait t, Color color, string label,
-            Sprite bracketSprite, Sprite rippleSprite, float radius, float stopTime, float maxSpeed)
+            Sprite bracketSprite, Sprite rippleSprite, Sprite walkerSprite, Transform player, float radius, float stopTime, float maxSpeed)
         {
             owner = pm;
             targetPoint = point;
+            playerTransform = player;
             trait = t;
             ZoneColor = color;
             requiredStopTime = stopTime;
             maxBoardingSpeed = maxSpeed;
             baseDiameter = Mathf.Max(0.5f, radius) * 1.65f;
+            animTimeOffset = Random.Range(0f, 6.28f);
 
             CircleCollider2D col = gameObject.AddComponent<CircleCollider2D>();
             col.isTrigger = true;
@@ -1558,6 +1696,17 @@ namespace TaxiRush2D
             rippleRenderer.color = new Color(color.r, color.g, color.b, 0.45f);
             rippleRenderer.sortingOrder = 5;
 
+            if (walkerSprite != null)
+            {
+                GameObject walkerObj = new GameObject("WaitingPassenger");
+                walkerObj.transform.SetParent(transform, false);
+                walkerObj.transform.localPosition = new Vector3(0.95f, 0.85f, 0f);
+                waitingPassengerRenderer = walkerObj.AddComponent<SpriteRenderer>();
+                waitingPassengerRenderer.sprite = walkerSprite;
+                waitingPassengerRenderer.color = color;
+                waitingPassengerRenderer.sortingOrder = 15;
+            }
+
             GameObject lblObj = new GameObject("OfferTag");
             lblObj.transform.SetParent(transform, false);
             lblObj.transform.localPosition = new Vector3(0f, 1.55f, 0f);
@@ -1575,9 +1724,10 @@ namespace TaxiRush2D
 
         private void Update()
         {
+            float progress = BoardingProgress;
             if (bracketRenderer != null)
             {
-                float tighten = Mathf.Lerp(1f, 0.78f, requiredStopTime > 0f ? Mathf.Clamp01(boardingTimer / requiredStopTime) : 0f);
+                float tighten = Mathf.Lerp(1f, 0.78f, progress);
                 float pulse = 1f + 0.05f * Mathf.Sin(Time.time * 5.2f);
                 bracketRenderer.transform.localScale = Vector3.one * (baseDiameter * tighten * pulse);
             }
@@ -1587,14 +1737,25 @@ namespace TaxiRush2D
                 rippleRenderer.transform.localScale = Vector3.one * (baseDiameter * Mathf.Lerp(0.55f, 1.25f, phase));
                 rippleRenderer.color = new Color(ZoneColor.r, ZoneColor.g, ZoneColor.b, (1f - phase) * 0.48f);
             }
+            if (waitingPassengerRenderer != null)
+            {
+                if (playerTransform == null)
+                {
+                    GameObject playerObj = GameObject.FindGameObjectWithTag("Player");
+                    if (playerObj != null) playerTransform = playerObj.transform;
+                }
+                PassengerManager.AnimateWaitingPassenger(waitingPassengerRenderer, transform.position, new Vector3(0.95f, 0.85f, 0f), playerTransform, ZoneColor, progress, animTimeOffset);
+            }
         }
 
         private void OnTriggerStay2D(Collider2D other)
         {
             if (owner == null || owner.HasPassenger) return;
-            Transform p = other.transform;
-            while (p != null && !p.CompareTag("Player")) p = p.parent;
+            if (GameManager.Instance != null && !GameManager.Instance.IsGameActive) return;
+
+            Transform p = ResolvePlayerTransform(other);
             if (p == null) return;
+            if (playerTransform == null) playerTransform = p;
 
             Rigidbody2D rb = p.GetComponentInParent<Rigidbody2D>();
             float speed = rb != null ? UnityCompat.GetVelocity(rb).magnitude : 0f;
@@ -1614,7 +1775,18 @@ namespace TaxiRush2D
 
         private void OnTriggerExit2D(Collider2D other)
         {
-            boardingTimer = 0f;
+            if (ResolvePlayerTransform(other) != null)
+            {
+                boardingTimer = 0f;
+            }
+        }
+
+        private static Transform ResolvePlayerTransform(Collider2D other)
+        {
+            if (other == null) return null;
+            Transform p = other.transform;
+            while (p != null && !p.CompareTag("Player")) p = p.parent;
+            return p;
         }
     }
 }
