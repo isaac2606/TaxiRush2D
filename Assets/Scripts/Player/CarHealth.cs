@@ -11,11 +11,11 @@ namespace TaxiRush2D
     public class CarHealth : MonoBehaviour
     {
         [Header("Health Settings")]
-        [SerializeField] private float maxHealth = 100f;
+        [SerializeField] private float maxHealth = 150f;
 
         [Header("Crash Settings")]
         [SerializeField] private float minCrashSpeed = 3.2f;
-        [SerializeField] private float damagePerSpeedUnit = 2.2f;
+        [SerializeField] private float damagePerSpeedUnit = 1.7f;
         [SerializeField] private float crashCooldownSeconds = 0.45f;
 
         private float lastCrashTime = -10f;
@@ -142,7 +142,7 @@ namespace TaxiRush2D
             }
 
             lastCrashTime = Time.time;
-            float damage = Mathf.Min(25f, impactSpeed * damagePerSpeedUnit);
+            float damage = Mathf.Min(20f, impactSpeed * damagePerSpeedUnit);
 
             TakeDamage(damage);
             if (damage >= 14f)

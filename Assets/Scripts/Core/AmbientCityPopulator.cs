@@ -132,7 +132,7 @@ namespace TaxiRush2D
             if (existingCars == null || existingCars.Length == 0) return;
 
             string sceneName = SceneManager.GetActiveScene().name;
-            int targetTotalCars = sceneName.Contains("Level3") ? 16 : (sceneName.Contains("Level2") ? 12 : 8);
+            int targetTotalCars = sceneName.Contains("Level3") ? 10 : (sceneName.Contains("Level2") ? 9 : 6);
             int extraNeeded = Mathf.Max(0, targetTotalCars - existingCars.Length);
             if (extraNeeded == 0) return;
 

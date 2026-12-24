@@ -84,6 +84,8 @@ namespace TaxiRush2D
 
         private void Awake()
         {
+            // Safeguard: strip any accidental 3D X/Y rotation so 2D sprites never render squished
+            transform.rotation = Quaternion.Euler(0f, 0f, transform.eulerAngles.z);
             rb = GetComponent<Rigidbody2D>();
             ownCollider = GetComponent<Collider2D>();
             if (rb != null)

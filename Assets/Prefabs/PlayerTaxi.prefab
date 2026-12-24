@@ -5027,7 +5027,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 65d8ed24d4afb5d419ff817d5630cde1, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::TaxiRush2D.CarHealth
-  maxHealth: 100
+  maxHealth: 150
   minCrashSpeed: 2.5
   damagePerSpeedUnit: 5
   crashCooldownSeconds: 0.45
