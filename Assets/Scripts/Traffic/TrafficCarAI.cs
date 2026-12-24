@@ -1,3 +1,4 @@
+using System.Collections;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -166,13 +167,29 @@ namespace TaxiRush2D
 
         private void HandleVehicleOrObstacleCollision(Collision2D collision)
         {
-            if (collision == null || collisionCooldown > 0f || recoveryTimer > 0.15f) return;
+            if (collision == null) return;
             Collider2D other = collision.collider;
             if (other == null) return;
             if (other.CompareTag("Player") || other.GetComponentInParent<TaxiController>() != null) return;
 
-            bool isOtherCar = other.GetComponentInParent<TrafficCarAI>() != null
-                              || other.GetComponentInParent<PatrolCarAI>() != null;
+            TrafficCarAI otherTraffic = other.GetComponentInParent<TrafficCarAI>();
+            PatrolCarAI otherPatrol = other.GetComponentInParent<PatrolCarAI>();
+            bool isOtherCar = otherTraffic != null || otherPatrol != null;
+
+            // Break head-on or persistent AI-vs-AI locks cleanly without swerving into buildings
+            if (isOtherCar && ownCollider != null && !Physics2D.GetIgnoreCollision(ownCollider, other))
+            {
+                Transform otherRoot = otherTraffic != null ? otherTraffic.transform : otherPatrol.transform;
+                bool isHeadOn = Vector2.Dot(transform.up, otherRoot.up) < -0.20f;
+                if (isHeadOn || collisionCooldown > 0f || recoveryTimer > 0.15f)
+                {
+                    StartCoroutine(TemporarilyIgnoreVehicleCollision(other, 1.4f));
+                    blockedTimer = 0f;
+                    return;
+                }
+            }
+
+            if (collisionCooldown > 0f || recoveryTimer > 0.15f) return;
 
             Vector2 toOther = (Vector2)other.bounds.center - (Vector2)transform.position;
             float sideDot = Vector2.Dot(toOther, transform.right);
@@ -195,6 +212,17 @@ namespace TaxiRush2D
 
             blockedTimer = 0f;
             collisionCooldown = 0.55f;
+        }
+
+        private IEnumerator TemporarilyIgnoreVehicleCollision(Collider2D otherCol, float duration)
+        {
+            if (ownCollider == null || otherCol == null) yield break;
+            Physics2D.IgnoreCollision(ownCollider, otherCol, true);
+            yield return new WaitForSeconds(duration);
+            if (ownCollider != null && otherCol != null)
+            {
+                Physics2D.IgnoreCollision(ownCollider, otherCol, false);
+            }
         }
 
         private void FixedUpdate()
@@ -459,9 +487,12 @@ namespace TaxiRush2D
         {
             if (col == null || col == ownCollider || col.isTrigger) return true;
             if (col.transform.IsChildOf(transform)) return true;
-            // Ignore opposite-lane traffic so cars don't freeze nose-to-nose across the yellow center line
+            if (ownCollider != null && Physics2D.GetIgnoreCollision(ownCollider, col)) return true;
+            // Ignore opposite-lane traffic & patrol cars so vehicles don't freeze nose-to-nose across the center line
             TrafficCarAI otherCar = col.GetComponentInParent<TrafficCarAI>();
             if (otherCar != null && Vector2.Dot(transform.up, otherCar.transform.up) < -0.25f) return true;
+            PatrolCarAI otherPatrol = col.GetComponentInParent<PatrolCarAI>();
+            if (otherPatrol != null && Vector2.Dot(transform.up, otherPatrol.transform.up) < -0.25f) return true;
             return false;
         }
 

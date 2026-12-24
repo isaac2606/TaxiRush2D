@@ -1,3 +1,4 @@
+using System.Collections;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -689,6 +690,12 @@ namespace TaxiRush2D
         {
             if (col == null || col == ownCollider || col.isTrigger) return true;
             if (col.transform.IsChildOf(transform)) return true;
+            if (ownCollider != null && Physics2D.GetIgnoreCollision(ownCollider, col)) return true;
+            // Ignore oncoming AI cars so patrol cruisers don't deadlock nose-to-nose on 2-lane roads
+            TrafficCarAI otherTraffic = col.GetComponentInParent<TrafficCarAI>();
+            if (otherTraffic != null && Vector2.Dot(transform.up, otherTraffic.transform.up) < -0.25f) return true;
+            PatrolCarAI otherPatrol = col.GetComponentInParent<PatrolCarAI>();
+            if (otherPatrol != null && Vector2.Dot(transform.up, otherPatrol.transform.up) < -0.25f) return true;
             return false;
         }
 
@@ -729,12 +736,43 @@ namespace TaxiRush2D
 
         private void OnCollisionEnter2D(Collision2D collision)
         {
+            TrySeparateFromAiVehicle(collision.collider, isStay: false);
             TryDamagePlayer(collision.collider);
         }
 
         private void OnCollisionStay2D(Collision2D collision)
         {
+            TrySeparateFromAiVehicle(collision.collider, isStay: true);
             TryDamagePlayer(collision.collider);
+        }
+
+        private void TrySeparateFromAiVehicle(Collider2D other, bool isStay)
+        {
+            if (other == null || ownCollider == null || other.CompareTag("Player")) return;
+            if (Physics2D.GetIgnoreCollision(ownCollider, other)) return;
+
+            TrafficCarAI otherTraffic = other.GetComponentInParent<TrafficCarAI>();
+            PatrolCarAI otherPatrol = other.GetComponentInParent<PatrolCarAI>();
+            if (otherTraffic == null && otherPatrol == null) return;
+
+            Transform otherRoot = otherTraffic != null ? otherTraffic.transform : otherPatrol.transform;
+            bool isHeadOn = Vector2.Dot(transform.up, otherRoot.up) < -0.20f;
+            if (isHeadOn || isStay)
+            {
+                StartCoroutine(TemporarilyIgnoreVehicleCollision(other, 1.4f));
+                blockedTimer = 0f;
+            }
+        }
+
+        private IEnumerator TemporarilyIgnoreVehicleCollision(Collider2D otherCol, float duration)
+        {
+            if (ownCollider == null || otherCol == null) yield break;
+            Physics2D.IgnoreCollision(ownCollider, otherCol, true);
+            yield return new WaitForSeconds(duration);
+            if (ownCollider != null && otherCol != null)
+            {
+                Physics2D.IgnoreCollision(ownCollider, otherCol, false);
+            }
         }
 
         private void TryDamagePlayer(Collider2D other)
