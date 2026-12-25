@@ -75,32 +75,55 @@ namespace TaxiRush2D
             Canvas canvas = FindMenuCanvas();
             if (canvas == null) return;
 
-            // Hide legacy opaque CenterCard background & duplicate Title (now crisp checkered banner on background art)
-            Transform centerCard = canvas.transform.Find("CenterCard");
-            if (centerCard != null)
+            // Hide legacy opaque CenterCardBackdrop & duplicate GameTitle (now crisp checkered banner on background art)
+            Transform bgTr = canvas.transform.Find("Background");
+            if (bgTr != null)
             {
-                Image ccImg = centerCard.GetComponent<Image>();
-                if (ccImg != null) ccImg.enabled = false;
-                Transform oldTitle = centerCard.Find("Title");
-                if (oldTitle != null) oldTitle.gameObject.SetActive(false);
-                Transform sub = centerCard.Find("Subtitle");
-                if (sub != null)
+                RectTransform bgRt = bgTr.GetComponent<RectTransform>();
+                if (bgRt != null)
                 {
-                    RectTransform srt = sub.GetComponent<RectTransform>();
-                    srt.SetParent(canvas.transform, false);
-                    srt.anchorMin = new Vector2(0.5f, 0.5f);
-                    srt.anchorMax = new Vector2(0.5f, 0.5f);
-                    srt.pivot = new Vector2(0.5f, 0.5f);
-                    srt.anchoredPosition = new Vector2(0f, 188f);
-                    srt.sizeDelta = new Vector2(820f, 34f);
-                    TMP_Text stmp = sub.GetComponent<TMP_Text>();
-                    if (stmp != null)
-                    {
-                        stmp.fontSize = 20;
-                        stmp.fontStyle = FontStyles.Bold;
-                        stmp.color = new Color(0.95f, 0.90f, 0.65f, 1f);
-                        stmp.alignment = TextAlignmentOptions.Center;
-                    }
+                    bgRt.anchorMin = Vector2.zero;
+                    bgRt.anchorMax = Vector2.one;
+                    bgRt.offsetMin = Vector2.zero;
+                    bgRt.offsetMax = Vector2.zero;
+                    bgRt.localScale = Vector3.one;
+                }
+                Image bgImg = bgTr.GetComponent<Image>();
+                if (bgImg != null)
+                {
+                    bgImg.preserveAspect = false;
+                    bgImg.color = Color.white;
+                }
+            }
+
+            foreach (string hideName in new[] { "CenterCardBackdrop", "CenterCard", "GameTitle", "Title" })
+            {
+                Transform t = canvas.transform.Find(hideName);
+                if (t != null) t.gameObject.SetActive(false);
+            }
+
+            Transform sub = canvas.transform.Find("Subtitle");
+            if (sub == null)
+            {
+                GameObject subObj = GameObject.Find("Subtitle");
+                if (subObj != null) sub = subObj.transform;
+            }
+            if (sub != null)
+            {
+                RectTransform srt = sub.GetComponent<RectTransform>();
+                srt.SetParent(canvas.transform, false);
+                srt.anchorMin = new Vector2(0.5f, 0.5f);
+                srt.anchorMax = new Vector2(0.5f, 0.5f);
+                srt.pivot = new Vector2(0.5f, 0.5f);
+                srt.anchoredPosition = new Vector2(0f, 188f);
+                srt.sizeDelta = new Vector2(820f, 34f);
+                TMP_Text stmp = sub.GetComponent<TMP_Text>();
+                if (stmp != null)
+                {
+                    stmp.fontSize = 20;
+                    stmp.fontStyle = FontStyles.Bold;
+                    stmp.color = new Color(0.95f, 0.90f, 0.65f, 1f);
+                    stmp.alignment = TextAlignmentOptions.Center;
                 }
             }
 
