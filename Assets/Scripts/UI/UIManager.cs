@@ -1580,15 +1580,43 @@ namespace TaxiRush2D
                     ? "MAX 3 STARS!"
                     : (stars == 2 ? $"3-STAR at ${Mathf.CeilToInt(lastQuota * 1.5f)}" : $"2-STAR at ${Mathf.CeilToInt(lastQuota * 1.25f)}");
 
-                string headline = BuildShiftWinHeadline(gm, stars);
+                bool allComplete = levelNum >= 3;
+                Transform mastTf = cardObj.transform.Find("Masthead/MastText");
+                TMP_Text mastTmp = mastTf != null ? mastTf.GetComponent<TMP_Text>() : null;
+                if (mastTmp != null)
+                {
+                    mastTmp.text = allComplete
+                        ? "CONGRATULATIONS!  ALL 3 DISTRICTS COMPLETE!"
+                        : "THE DAILY CABBY  —  SHIFT EDITION";
+                }
+
+                string headline = allComplete
+                    ? "CONGRATULATIONS, CITY LEGEND! ALL LEVELS CLEARED!"
+                    : BuildShiftWinHeadline(gm, stars);
                 Transform hlTf = cardObj.transform.Find("GazetteHeadline");
                 TMP_Text hlTmp = hlTf != null ? hlTf.GetComponent<TMP_Text>() : null;
                 if (hlTmp != null) hlTmp.text = $"\"{headline}\"";
 
+                string careerLine = "";
+                if (allComplete && SaveManager.Instance != null)
+                {
+                    careerLine = $"\n<b>Career Stars Earned: {SaveManager.Instance.GetTotalStars()} / {SaveManager.Instance.GetMaxPossibleStars()}</b>";
+                }
+
+                Transform nextBtn = winPanel.transform.Find("NextLevelButton");
+                if (nextBtn != null)
+                {
+                    TMP_Text nextLbl = nextBtn.GetComponentInChildren<TMP_Text>(true);
+                    if (nextLbl != null)
+                    {
+                        nextLbl.text = allComplete ? "Finish & Celebrate" : "Next Level";
+                    }
+                }
+
                 winSummaryText.text =
                     $"<b>Total Fare: ${lastFare} / ${lastQuota}</b>   (Best: ${bestFare}  •  {starHint})\n" +
                     $"Base Fares: ${baseFares}   |   Combo Tips: +${tips}   |   Stunts: +${stunts}\n" +
-                    $"Penalties: -${penalties}   |   Damage: {dmg} HP   |   Time Left: {rem / 60:00}:{rem % 60:00}";
+                    $"Penalties: -${penalties}   |   Damage: {dmg} HP   |   Time Left: {rem / 60:00}:{rem % 60:00}{careerLine}";
             }
         }
 

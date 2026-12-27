@@ -133,6 +133,13 @@ namespace TaxiRush2D
                 }
             }
 
+            if (levelScenes.Length > 0 && current == levelScenes[levelScenes.Length - 1])
+            {
+                SetPaused(false);
+                SceneManager.LoadScene("VictoryCongrats");
+                return;
+            }
+
             LoadMainMenu();
         }
 
