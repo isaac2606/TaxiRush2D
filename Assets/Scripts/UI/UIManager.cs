@@ -683,22 +683,66 @@ namespace TaxiRush2D
             if (pauseAudioModal != null) pauseAudioModal.SetActive(false);
             if (pauseControlsModal == null)
             {
-                pauseControlsModal = CreatePauseModalBase("PauseControlsModal", "CONTROLS & TIPS", new Vector2(620f, 410f));
+                pauseControlsModal = CreatePauseModalBase("PauseControlsModal", "CONTROLS", new Vector2(560f, 430f));
                 Transform panel = pauseControlsModal.transform.Find("Panel");
-                string body =
-                    "W / S  or  Up / Down    —    Accelerate / Brake & Reverse\n" +
-                    "A / D  or  Left / Right  —    Steer\n" +
-                    "Shift                            —    Nitro Boost\n" +
-                    "Space                          —    Handbrake Drift (+$10 Clean Drift)\n" +
-                    "H                                —    Horn Scare (clears crosswalks)\n" +
-                    "Enter                           —    Cash Out (once Quota is met)\n\n" +
-                    "Grandma: stay under safe speed for +$45 bonus\n" +
-                    "Getaway: evade police to drop-off for $180 (1s catch = Busted!)";
-                TMP_Text t = CreateHudText(panel, "Body", body, 18, FontStyles.Normal, new Color(0.92f, 0.95f, 1f, 1f),
-                    TextAlignmentOptions.Left, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
-                t.rectTransform.sizeDelta = new Vector2(560f, 255f);
-                t.lineSpacing = 9f;
-                CreateSimpleButton(panel, "CloseModalControls", "Close", new Vector2(0f, -162f), new Vector2(160f, 42f),
+                Image panelImg = panel.GetComponent<Image>();
+                if (panelImg != null)
+                {
+                    panelImg.sprite = ProceduralUiSprites.GetRoundedCardSprite(
+                        new Color(0.98f, 0.80f, 0.18f, 1f),
+                        new Color(0.08f, 0.12f, 0.20f, 0.98f));
+                    panelImg.type = Image.Type.Sliced;
+                    panelImg.color = Color.white;
+                }
+
+                (string key, string action)[] rows =
+                {
+                    ("W / S  or  Arrows", "Drive & Reverse"),
+                    ("A / D  or  Arrows", "Steer"),
+                    ("SHIFT", "Nitro Boost"),
+                    ("SPACE", "Drift  (+$10 Bonus)"),
+                    ("H", "Horn Scare  (Clear Crosswalks)"),
+                    ("ENTER", "Cash Out  (Once Quota Met)")
+                };
+
+                float startY = 112f;
+                float stepY = 38f;
+                for (int i = 0; i < rows.Length; i++)
+                {
+                    float y = startY - i * stepY;
+                    GameObject badge = new GameObject($"KeyBadge_{i}", typeof(RectTransform), typeof(Image));
+                    badge.transform.SetParent(panel, false);
+                    RectTransform bRt = badge.GetComponent<RectTransform>();
+                    bRt.anchorMin = new Vector2(0.5f, 0.5f);
+                    bRt.anchorMax = new Vector2(0.5f, 0.5f);
+                    bRt.anchoredPosition = new Vector2(-128f, y);
+                    bRt.sizeDelta = new Vector2(180f, 28f);
+                    Image bImg = badge.GetComponent<Image>();
+                    bImg.sprite = ProceduralUiSprites.GetRoundedCardSprite(
+                        new Color(0.32f, 0.44f, 0.62f, 1f),
+                        new Color(0.14f, 0.20f, 0.30f, 1f));
+                    bImg.type = Image.Type.Sliced;
+                    bImg.color = Color.white;
+
+                    CreateHudText(badge.transform, "Key", rows[i].key, 15, FontStyles.Bold,
+                        new Color(1f, 0.88f, 0.32f, 1f), TextAlignmentOptions.Center,
+                        Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+
+                    TMP_Text act = CreateHudText(panel, $"Action_{i}", rows[i].action, 17, FontStyles.Normal,
+                        new Color(0.94f, 0.96f, 1f, 1f), TextAlignmentOptions.Left,
+                        new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+                    act.rectTransform.anchoredPosition = new Vector2(100f, y);
+                    act.rectTransform.sizeDelta = new Vector2(250f, 28f);
+                }
+
+                TMP_Text tip = CreateHudText(panel, "Tips",
+                    "<b>Grandma:</b> Stay under safe speed (+$45)   •   <b>Getaway:</b> Evade police ($180)",
+                    14, FontStyles.Normal, new Color(0.76f, 0.84f, 0.96f, 1f), TextAlignmentOptions.Center,
+                    new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+                tip.rectTransform.anchoredPosition = new Vector2(0f, -122f);
+                tip.rectTransform.sizeDelta = new Vector2(510f, 34f);
+
+                CreateSimpleButton(panel, "CloseModalControls", "Close", new Vector2(0f, -172f), new Vector2(160f, 42f),
                     new Color(0.24f, 0.34f, 0.48f, 1f), () => { AudioManager.Instance?.PlayButtonClick(); pauseControlsModal.SetActive(false); });
             }
             pauseControlsModal.SetActive(!pauseControlsModal.activeSelf);
